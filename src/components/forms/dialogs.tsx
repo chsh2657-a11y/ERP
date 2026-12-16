@@ -9,13 +9,14 @@ import { ExpenseForm } from "./expense-form";
 import { ItemForm } from "./item-form";
 import { ProjectForm } from "./project-form";
 
-function TriggerButton({ edit, label }: { edit?: boolean; label: string }) {
+// DialogTrigger(asChild)가 넘겨주는 onClick·aria-* 속성을 실제 버튼까지 전달해야 대화상자가 열립니다.
+function TriggerButton({ edit, label, ...props }: { edit?: boolean; label: string } & React.ComponentProps<typeof Button>) {
   return edit ? (
-    <Button variant="ghost" size="sm" aria-label={label}>
+    <Button variant="ghost" size="sm" aria-label={label} {...props}>
       <Pencil /> 수정
     </Button>
   ) : (
-    <Button>
+    <Button {...props}>
       <Plus /> {label}
     </Button>
   );
