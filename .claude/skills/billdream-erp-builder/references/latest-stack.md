@@ -20,6 +20,16 @@ that project's changelog or migration guide first.
 | lucide-react | 1.92 | Old aliases removed: `BarChart3` is `ChartColumn`, and so on. Check names in `node_modules/lucide-react/dist/lucide-react.d.ts`. |
 | sonner 2.0, next-themes 0.4.6, date-fns 4.4 (+ `ko` locale), tsx 4.23, eslint 10 + eslint-config-next 16.5 | | |
 
+## Runtime and deploy targets (checked 2026-12-16)
+
+| Item | Version / fact |
+| --- | --- |
+| Node.js | 26 is Active LTS since 2026-10-28 (24 is LTS until 2028-04). Docker base `node:26-trixie-slim`. |
+| PostgreSQL | 19.0 is current; the app was tested on 16.x locally. `postgres:18+` images keep data under `/var/lib/postgresql` (mount that path, not `.../data`). |
+| Docker Compose | v5.7.1 in the sandbox; `name:` at the top level, no `version:` key. |
+| Vercel CLI | 69.2.0 ships as a native binary. Not needed when the user imports the repo in the dashboard. |
+| Neon on Vercel | Vercel-managed integration injects `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct); its "Auth" option (managed Better Auth) is on by default. Source: `raw.githubusercontent.com/neondatabase/website/main/content/docs/guides/vercel-managed-integration.md`. |
+
 ## Where to verify when docs sites are blocked
 
 Some sandboxes block nextjs.org, prisma.io, better-auth.com and ui.shadcn.com. These worked instead:
@@ -29,4 +39,5 @@ Some sandboxes block nextjs.org, prisma.io, better-auth.com and ui.shadcn.com. T
 - Prisma: `npx prisma init` output in a scratch folder; `@prisma/client` type definitions
 - Better Auth: `raw.githubusercontent.com/better-auth/better-auth/main/docs/content/docs/**.mdx`
 - shadcn/ui: `raw.githubusercontent.com/shadcn-ui/ui/main/apps/v4/...`
+- Neon docs: `raw.githubusercontent.com/neondatabase/website/main/content/docs/**.md` (vercel.com itself may be blocked)
 - Bill-Dream product brief: `raw.githubusercontent.com/Bill-Dream/.github/main/profile/README.md`

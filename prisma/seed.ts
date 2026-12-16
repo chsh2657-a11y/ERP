@@ -101,6 +101,16 @@ const PROJECTS = [
 ] as const;
 
 async function main() {
+  // 안전장치: 데모 계정은 비밀번호가 공개돼 있으므로 운영 DB나 실제 사용자가 있는 DB에는 만들지 않습니다.
+  const force = process.env.ALLOW_DEMO_SEED === "true";
+  if (!force && (process.env.VERCEL || process.env.NODE_ENV === "production")) {
+    throw new Error("운영 환경에서는 데모 시드를 실행하지 않습니다. (강제로 하려면 ALLOW_DEMO_SEED=true)");
+  }
+  const others = await prisma.user.count({ where: { email: { not: DEMO_EMAIL } } });
+  if (!force && others > 0) {
+    throw new Error(`이 DB에는 실제 계정 ${others}개가 있어 데모 계정을 만들지 않습니다. (강제로 하려면 ALLOW_DEMO_SEED=true)`);
+  }
+
   console.log("▶ 데모 계정 초기화");
   await prisma.user.deleteMany({ where: { email: DEMO_EMAIL } }); // Company 이하 Cascade 삭제
 

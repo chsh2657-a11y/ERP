@@ -11,6 +11,7 @@ const notoSansKr = Noto_Sans_KR({
 });
 
 export const metadata: Metadata = {
+  robots: { index: false, follow: false },
   title: {
     default: "DreamERP — 프리랜서·소상공인 ERP",
     template: "%s · DreamERP",

@@ -28,3 +28,10 @@
 | lucide import not found | 1.x removed aliases | Use current names (`ChartColumn`, `Ellipsis`, …). |
 | `npm audit`: 3 high in `effect` via `@prisma/config`, fix "downgrade to prisma 6.12" | Prisma 7.10 CLI pins `effect@3.20.0` (GHSA-7589-6fvf-x4pw) | Add `"overrides": { "@prisma/config": { "effect": "3.22.6" } }`, reinstall, then confirm `prisma generate`, `migrate status` and the seed still work. |
 | ESLint fails on helper `.cjs` scripts or generated Prisma code | `no-require-imports` from eslint-config-next | Add `src/generated/**` and tool folders to `globalIgnores` in `eslint.config.mjs`. |
+| Docker build: `Failed to collect configuration for /api/...`, cause `DATABASE_URL 환경 변수가 설정되지 않았습니다` | page-data collection imports `lib/auth.ts`, which builds the Prisma client; `.env` is excluded from the image | Pass placeholder `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` inline on the build `RUN`. A lazy Proxy client does not help because `prismaAdapter` touches it at import. |
+| BuildKit warning `SecretsUsedInArgOrEnv` | a placeholder secret set with `ENV` | Put it inline on the `RUN` line; it also stays out of the final image. |
+| `npm ci` in `docker build` fails with `SELF_SIGNED_CERT_IN_CHAIN` (sandbox only) | TLS-inspecting egress proxy | Test with a local base image that trusts the proxy CA and `--network host`; ship the normal `node:26-trixie-slim` base. |
+| `docker pull` from Docker Hub returns 429 | anonymous rate limit | Test with `mcr.microsoft.com/devcontainers/javascript-node:26`; validate compose with `docker compose config`. |
+| Sign-up suddenly returns 500 `DatabaseNotReachable` | the sandbox restarted and local PostgreSQL stopped | `service postgresql start`, then retry. |
+| A second account can sign up in a "personal" app | Better Auth allows open sign-up | `databaseHooks.user.create.before` that throws `APIError("FORBIDDEN")` when a user exists (see `deploy.md`). |
+| Neon on Vercel adds `NEON_AUTH_*` variables and a second auth system | the Marketplace "Auth" option is on by default | Turn it off; this app uses its own Better Auth. |

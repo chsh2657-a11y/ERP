@@ -1,6 +1,6 @@
 ---
 name: billdream-erp-builder
-description: Build, extend or fix a Korean freelancer/SMB web ERP in the Bill-Dream (빌드림) style - 견적서·청구서·계약서·세금계산서, 부가세 자동 계산, PDF, 전자서명, 거래처·프로젝트·품목, 수금·미수금, 지출, 부가세 리포트, 대시보드, PWA - on Next.js 16 + Prisma 7 + PostgreSQL + Better Auth + shadcn/ui. Use this skill whenever the user asks for an ERP, 견적/청구/세금계산서 app, 소상공인·프리랜서 업무 웹앱, invoicing or receivables tool, mentions Bill-Dream or DreamERP, or wants a Next.js + Prisma + Better Auth business app built from the latest versions instead of memory - even if they only say 'ERP 웹 만들어줘' or '최신 버전으로'. It gives a verify-latest-first workflow, the data model, Korean VAT rules, known breaking changes and an end-to-end verification script.
+description: Build, extend or fix a Korean freelancer/SMB web ERP in the Bill-Dream (빌드림) style - 견적서·청구서·계약서·세금계산서, 부가세 자동 계산, PDF, 전자서명, 거래처·프로젝트·품목, 수금·미수금, 지출, 부가세 리포트, 대시보드, PWA - on Next.js 16 + Prisma 7 + PostgreSQL + Better Auth + shadcn/ui. Use this skill whenever the user asks for an ERP, 견적/청구/세금계산서 app, 소상공인·프리랜서 업무 웹앱, invoicing or receivables tool, mentions Bill-Dream or DreamERP, or wants a Next.js + Prisma + Better Auth business app built from the latest versions instead of memory - even if they only say 'ERP 웹 만들어줘' or '최신 버전으로'. Also use it to deploy such an app privately (Vercel + Neon, or Docker Compose on the user's own machine) - '배포해줘', '나만 쓸 거야'. It gives a verify-latest-first workflow, the data model, Korean VAT rules, known breaking changes, private single-owner deployment and an end-to-end verification script.
 ---
 
 # Bill-Dream style ERP builder
@@ -85,6 +85,13 @@ For the PWA icons, `scripts/make-pwa-icons.cjs` renders 192/512/maskable/apple P
 README in Korean (features, verified stack, setup, demo account, rules, deploy, disclaimer). Ask the user
 before committing or pushing.
 
+### 8. Deploy
+
+Ask whether the app is for the user alone. For personal use, follow `references/deploy.md`: first-sign-up-only
+private mode, no landing page, `noindex`, a guarded seed, then two paths - Vercel + Neon by dashboard clicks
+(the user never hands over a token) and Docker Compose bound to `127.0.0.1`. Build and run the Docker image
+against an empty database and rerun the E2E script against the container before you call it done.
+
 ## Pitfalls that cost time last build
 
 `references/gotchas.md` lists each problem with its fix. The ones most likely to bite:
@@ -97,3 +104,5 @@ before committing or pushing.
 - react-pdf resolves inherited `lineHeight` against the parent's font size: set it on large text.
 - `grid` without `grid-cols-1` lets wide children push the page wider than a phone screen.
 - Revenue double-counts when an invoice is converted to a tax invoice unless one of them is excluded.
+- `next build` imports route modules to collect page data, so a Docker build without `DATABASE_URL` fails; pass
+  placeholders inline on the build `RUN` only.

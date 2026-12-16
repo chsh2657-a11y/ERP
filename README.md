@@ -117,6 +117,9 @@ src/
   server/                # 서버 전용: 조회 쿼리, Server Actions, 채번, DTO
   pdf/                   # PDF 템플릿
 assets/fonts/            # PDF용 한글 폰트
+vercel.json              # Vercel 빌드 명령(마이그레이션 → 빌드)·서울 리전
+Dockerfile               # 자체 호스팅 이미지 (Node.js 26 LTS)
+docker-compose.yml       # 앱 + PostgreSQL 19, 기본으로 이 PC에서만 접속
 ```
 
 ## 업무 규칙
@@ -133,17 +136,81 @@ assets/fonts/            # PDF용 한글 폰트
 - **공유 링크**: 추측하기 어려운 무작위 토큰을 씁니다. 문서를 취소하거나 링크를 비활성화하면 바로 막힙니다. 원격 서명은 발행된 계약서에 한 번만 할 수 있습니다.
 - **권한**: 모든 조회와 Server Action은 로그인한 사용자의 사업장(Company) 범위로만 동작합니다.
 
+## 비공개(개인용) 모드
+
+기본값은 혼자 쓰는 비공개 모드입니다.
+
+- **처음 가입한 계정 하나만** 쓸 수 있습니다. 그 뒤의 회원가입은 서버에서 거절합니다(`403`). 여러 사람이 각자 가입해 쓰게 하려면 `ALLOW_PUBLIC_SIGNUP=true` 를 넣습니다.
+- 첫 화면(`/`)은 소개 페이지 없이 바로 대시보드(로그인 화면)로 갑니다.
+- 검색엔진 수집을 막습니다(`robots.txt` 전체 차단 + `noindex`).
+- 로그인 화면의 데모 계정 안내는 개발 모드에서만 보입니다.
+- 데모 시드는 운영 환경(Vercel 포함)이나 실제 사용자가 있는 DB에서는 실행되지 않습니다. 꼭 필요하면 `ALLOW_DEMO_SEED=true` 를 붙입니다.
+- 계약서 서명 링크(`/s/…`)만 로그인 없이 열립니다. 추측할 수 없는 긴 토큰을 써서, 링크를 받은 거래처만 열 수 있습니다.
+
+> 개발 DB에 데모 시드를 넣었다면 데모 계정이 이미 "소유자"라서 새 가입이 막힙니다. 데모 계정으로 로그인하거나 `npm run db:reset` 후 가입하세요.
+
 ## 배포
 
-Vercel 같은 Node.js 호스팅에 배포할 수 있습니다.
+두 가지 방법이 있습니다. 어디서나 휴대폰으로 쓰고 거래처에게 서명 링크를 보내려면 **A(Vercel + Neon)**, 데이터를 내 PC·NAS 밖으로 내보내지 않으려면 **B(Docker)** 를 고르세요.
 
-1. 관리형 PostgreSQL(Neon, Supabase, RDS 등)을 준비하고 `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`(배포 주소)을 환경 변수로 넣습니다.
-2. 빌드 전에 `npm run db:deploy` 로 마이그레이션을 적용합니다.
-3. PDF용 폰트는 `next.config.ts` 의 `outputFileTracingIncludes` 로 PDF 라우트에 함께 묶입니다.
+### A. Vercel + Neon (인터넷 주소로 쓰기)
+
+토큰을 누구에게 건넬 필요 없이 브라우저에서 클릭으로 끝납니다. `vercel.json` 에 빌드 명령(`prisma migrate deploy` → `next build`)과 서울 리전(`icn1`)이 들어 있어서 따로 설정할 것은 비밀키 하나뿐입니다.
+
+1. <https://vercel.com/new> 에 GitHub 계정으로 로그인하고 이 저장소(`chsh2657-a11y/erp`)를 **Import** 합니다. 저장소의 기본 브랜치(`chhc`)가 프로덕션 브랜치가 됩니다.
+2. **Environment Variables** 에 `BETTER_AUTH_SECRET` 을 넣습니다. 값은 터미널에서 `openssl rand -base64 32` 로 만들거나, 32자 이상의 무작위 문자열을 씁니다. 그다음 **Deploy** 를 누릅니다. 아직 DB가 없어서 이 첫 빌드는 실패해도 정상입니다.
+3. 프로젝트의 **Storage** 탭(또는 [Vercel Marketplace의 Neon](https://vercel.com/marketplace/neon))에서 Neon Postgres를 만듭니다.
+   - 지역은 한국과 가까운 아시아 지역을 고릅니다.
+   - **Auth** 옵션은 끕니다. 이 앱은 자체 로그인(Better Auth)을 씁니다.
+   - **Connect a Project** 에서 이 프로젝트를 고릅니다. `DATABASE_URL`(풀링)과 `DATABASE_URL_UNPOOLED`(직접 연결)가 자동으로 들어가고, 마이그레이션은 직접 연결을 씁니다(`prisma7.config.ts`).
+4. **Deployments** 에서 마지막 배포를 **Redeploy** 합니다. 빌드할 때 테이블이 만들어집니다.
+5. `https://<프로젝트>.vercel.app` 에 접속해 **바로 회원가입**합니다. 이 계정이 소유자가 되고, 이후 가입은 막힙니다.
+
+알아 둘 점
+
+- `BETTER_AUTH_URL` 은 넣지 않아도 Vercel의 프로덕션 주소(`VERCEL_PROJECT_PRODUCTION_URL`)를 씁니다. 개인 도메인을 연결했다면 그 주소를 `BETTER_AUTH_URL` 로 넣고 다시 배포하세요. 로그인은 프로덕션 주소로 하세요. 배포마다 생기는 미리보기 주소에서는 `Invalid origin` 이 날 수 있습니다.
+- 미리보기 배포도 같은 DB를 쓰게 되므로, 브랜치를 따로 쓸 일이 있으면 Neon 연결 설정에서 **Preview 브랜칭**을 켜세요.
+- Vercel 무료(Hobby) 요금제로 사업용 데이터를 다뤄도 되는지(상업적 이용 범위)는 Vercel 요금제 안내에서 확인하세요. 걱정된다면 B(Docker)가 비용도 약관 걱정도 없습니다.
+
+### B. Docker Compose (내 PC·NAS에서 완전 비공개)
+
+앱과 PostgreSQL 19를 한 번에 띄웁니다. 기본으로 **이 PC에서만** 열립니다.
+
+```bash
+git clone https://github.com/chsh2657-a11y/erp.git dream-erp
+```
+
+```bash
+cd dream-erp && cp .env.docker.example .env.docker
+```
+
+`.env.docker` 에 `POSTGRES_PASSWORD`(`openssl rand -hex 16`)와 `BETTER_AUTH_SECRET`(`openssl rand -base64 32`)를 채웁니다.
+
+```bash
+docker compose --env-file .env.docker up -d --build
+```
+
+<http://localhost:3000> 에서 회원가입하면 그 계정이 소유자가 됩니다. 컨테이너가 시작될 때마다 마이그레이션을 먼저 적용합니다.
+
+- 같은 와이파이의 휴대폰에서 쓰려면 `APP_BIND=0.0.0.0`, `BETTER_AUTH_URL=http://<PC의 내부 IP>:3000` 으로 바꾸고 다시 `up -d` 합니다.
+- 밖에서 접속하거나 거래처에게 서명 링크를 보내려면 HTTPS 주소가 필요합니다. 포트를 직접 열기보다 Tailscale·Cloudflare Tunnel 같은 터널을 쓰고, 그 주소를 `BETTER_AUTH_URL` 로 넣으세요.
+
+백업과 업데이트
+
+```bash
+docker compose --env-file .env.docker exec db pg_dump -U erp dream_erp > dream-erp-backup.sql
+```
+
+```bash
+git pull && docker compose --env-file .env.docker up -d --build
+```
+
+PDF용 한글 폰트는 `next.config.ts` 의 `outputFileTracingIncludes` 로 PDF 라우트에 함께 묶이므로, 두 방법 모두 따로 할 일은 없습니다.
 
 ## 검증한 내용
 
-- `npm run lint`, `npm run typecheck`, `next build` 통과 (24개 라우트, 대부분 Partial Prerender)
+- `npm run lint`, `npm run typecheck`, `next build` 통과 (25개 라우트, 대부분 Partial Prerender)
+- Docker 이미지 빌드 → 빈 DB에서 마이그레이션 자동 적용 → 첫 가입 성공, 두 번째 가입 403 → 같은 22개 시나리오 통과 (컨테이너 안에서 실행한 앱 기준)
 - Playwright로 실제 서버를 띄워 22개 시나리오 통과: 로그인 → 메뉴 8개 → 견적서 작성(미리보기 금액 확인)·발행 → PDF 다운로드 → 청구서 전환·발행 → 부분 입금 → 세금계산서 전환(이중 집계 방지 확인) → 계약서 서명 링크 → 휴대폰 화면에서 로그인 없이 서명 → 서명된 계약서 PDF → CSV 내보내기 → 로그인 없는 PDF 요청 차단 → 모바일 10개 화면 가로 넘침 없음 → 브라우저 콘솔 오류 없음
 
 ## 알아 둘 점

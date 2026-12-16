@@ -12,11 +12,15 @@ export default function SignInPage() {
       <Suspense fallback={<Skeleton className="h-96 w-full" />}>
         <AuthForm mode="sign-in" />
       </Suspense>
-      <p className="rounded-md border bg-background px-3 py-2 text-center text-xs text-muted-foreground">
-        데모 계정 <span className="font-medium text-foreground">demo@dreamerp.kr</span> / <span className="font-medium text-foreground">demo1234!</span>
-        <br />
-        (<code>npm run db:seed</code> 실행 시 생성)
-      </p>
+      {/* 데모 계정 안내는 개발 서버에서만 보여 줍니다. 배포 환경에는 데모 계정을 만들지 마세요. */}
+      {process.env.NODE_ENV === "development" ? (
+        <p className="rounded-md border bg-background px-3 py-2 text-center text-xs text-muted-foreground">
+          데모 계정{" "}
+          <span className="font-medium text-foreground">demo@dreamerp.kr</span>{" "}
+          / <span className="font-medium text-foreground">demo1234!</span>
+          <br />(<code>npm run db:seed</code> 실행 시 생성)
+        </p>
+      ) : null}
     </div>
   );
 }
