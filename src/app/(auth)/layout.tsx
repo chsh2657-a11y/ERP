@@ -1,0 +1,10 @@
+import { Brand } from "@/components/app-shell/brand";
+
+export default function AuthLayout({ children }: LayoutProps<"/">) {
+  return (
+    <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted/40 px-4 py-10">
+      <Brand href="/" />
+      <div className="w-full max-w-sm">{children}</div>
+    </div>
+  );
+}

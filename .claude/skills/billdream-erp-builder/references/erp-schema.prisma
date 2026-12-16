@@ -1,0 +1,270 @@
+// ERP part of DreamERP's prisma/schema.prisma (Prisma 7.10, PostgreSQL).
+// Generate the Better Auth models (User, Session, Account, Verification) with `npx auth@latest generate`,
+// then add `company Company?` to model User. Generator: provider = "prisma-client", output = "../src/generated/prisma".
+
+enum DocumentType {
+  QUOTE // 견적서
+  INVOICE // 청구서
+  CONTRACT // 계약서
+  TAX_INVOICE // 세금계산서
+}
+
+enum DocumentStatus {
+  DRAFT // 작성중
+  ISSUED // 발행
+  CANCELED // 취소
+}
+
+enum VatMode {
+  EXCLUSIVE // 부가세 별도
+  INCLUSIVE // 부가세 포함
+  EXEMPT // 면세/영세
+}
+
+enum ProjectStatus {
+  IN_PROGRESS // 진행중
+  COMPLETED // 완료
+  ON_HOLD // 보류
+}
+
+enum PaymentMethod {
+  TRANSFER // 계좌이체
+  CARD // 카드
+  CASH // 현금
+  OTHER // 기타
+}
+
+/// 사업자(공급자) 정보 — 사용자 1명당 1개
+model Company {
+  id          String   @id @default(cuid())
+  ownerId     String   @unique
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name        String
+  bizNo       String? // 사업자등록번호
+  ceoName     String?
+  address     String?
+  bizType     String? // 업태
+  bizItem     String? // 종목
+  phone       String?
+  email       String?
+  bankName    String?
+  bankAccount String?
+  bankHolder  String?
+  signature   String? // 기본 공급자 서명/직인 (data URL)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  clients   Client[]
+  projects  Project[]
+  items     Item[]
+  documents Document[]
+  payments  Payment[]
+  expenses  Expense[]
+  sequences DocumentSequence[]
+
+  @@map("company")
+}
+
+/// 문서 번호 채번 (유형·연도별 일련번호)
+model DocumentSequence {
+  companyId String
+  company   Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type      DocumentType
+  year      Int
+  lastValue Int          @default(0)
+
+  @@id([companyId, type, year])
+  @@map("document_sequence")
+}
+
+/// 거래처
+model Client {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  bizNo       String?
+  ceoName     String?
+  contactName String?
+  phone       String?
+  email       String?
+  address     String?
+  bizType     String?
+  bizItem     String?
+  memo        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  projects  Project[]
+  documents Document[]
+  expenses  Expense[]
+
+  @@index([companyId, name])
+  @@map("client")
+}
+
+/// 프로젝트
+model Project {
+  id          String        @id @default(cuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clientId    String?
+  client      Client?       @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  name        String
+  status      ProjectStatus @default(IN_PROGRESS)
+  startDate   DateTime?     @db.Date
+  endDate     DateTime?     @db.Date
+  budget      Decimal?      @db.Decimal(15, 0)
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  documents Document[]
+  expenses  Expense[]
+
+  @@index([companyId, status])
+  @@map("project")
+}
+
+/// 품목(상품/서비스) 마스터
+model Item {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  spec      String? // 규격
+  unit      String? // 단위
+  unitPrice Decimal  @db.Decimal(15, 0)
+  memo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lines DocumentLine[]
+
+  @@index([companyId, name])
+  @@map("item")
+}
+
+/// 견적서·청구서·계약서·세금계산서 공통 문서
+model Document {
+  id        String         @id @default(cuid())
+  companyId String
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type      DocumentType
+  number    String
+  title     String
+  status    DocumentStatus @default(DRAFT)
+  clientId  String?
+  client    Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  projectId String?
+  project   Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  issueDate  DateTime  @db.Date
+  dueDate    DateTime? @db.Date // 청구서·세금계산서 결제기한
+  validUntil DateTime? @db.Date // 견적 유효기간
+
+  vatMode      VatMode @default(EXCLUSIVE)
+  supplyAmount Decimal @db.Decimal(15, 0)
+  vatAmount    Decimal @db.Decimal(15, 0)
+  totalAmount  Decimal @db.Decimal(15, 0)
+
+  notes String? // 비고 / 입금 안내
+
+  // 계약서
+  contractStart     DateTime? @db.Date
+  contractEnd       DateTime? @db.Date
+  terms             String? // 계약 조건
+  supplierSignature String? // 공급자 서명 (data URL)
+  clientSignature   String? // 수급자 서명 (data URL)
+  clientSignerName  String?
+  clientSignedAt    DateTime?
+
+  // 세금계산서: 영수(true) / 청구(false)
+  receiptType Boolean @default(false)
+
+  // 발행 시점의 공급자·공급받는자 정보 스냅샷
+  supplierSnapshot Json?
+  clientSnapshot   Json?
+
+  // 외부 공유(열람·원격 서명) 토큰
+  shareToken String? @unique
+
+  // 견적서 → 청구서/계약서/세금계산서 전환 추적
+  sourceId    String?
+  source      Document?  @relation("Conversion", fields: [sourceId], references: [id], onDelete: SetNull)
+  derivatives Document[] @relation("Conversion")
+
+  issuedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  lines    DocumentLine[]
+  payments Payment[]
+
+  @@unique([companyId, number])
+  @@index([companyId, type, issueDate])
+  @@index([companyId, status])
+  @@map("document")
+}
+
+/// 문서 품목 행
+model DocumentLine {
+  id           String   @id @default(cuid())
+  documentId   String
+  document     Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  sortOrder    Int
+  itemId       String?
+  item         Item?    @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  name         String
+  spec         String?
+  quantity     Decimal  @db.Decimal(12, 3)
+  unitPrice    Decimal  @db.Decimal(15, 0)
+  supplyAmount Decimal  @db.Decimal(15, 0)
+  vatAmount    Decimal  @db.Decimal(15, 0)
+  note         String?
+
+  @@index([documentId])
+  @@map("document_line")
+}
+
+/// 수금(입금) 내역
+model Payment {
+  id         String        @id @default(cuid())
+  companyId  String
+  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  documentId String
+  document   Document      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  amount     Decimal       @db.Decimal(15, 0)
+  paidAt     DateTime      @db.Date
+  method     PaymentMethod @default(TRANSFER)
+  memo       String?
+  createdAt  DateTime      @default(now())
+
+  @@index([companyId, paidAt])
+  @@index([documentId])
+  @@map("payment")
+}
+
+/// 지출(매입) 내역
+model Expense {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId     String?
+  project       Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  vendorId      String?
+  vendor        Client?  @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  category      String
+  description   String
+  spentAt       DateTime @db.Date
+  supplyAmount  Decimal  @db.Decimal(15, 0)
+  vatAmount     Decimal  @db.Decimal(15, 0)
+  totalAmount   Decimal  @db.Decimal(15, 0)
+  hasTaxInvoice Boolean  @default(false) // 매입세액 공제 대상 여부
+  memo          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([companyId, spentAt])
+  @@map("expense")
+}
