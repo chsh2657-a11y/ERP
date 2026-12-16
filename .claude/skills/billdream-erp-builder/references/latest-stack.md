@@ -30,6 +30,21 @@ that project's changelog or migration guide first.
 | Vercel CLI | 69.2.0 ships as a native binary. Not needed when the user imports the repo in the dashboard. |
 | Neon on Vercel | Vercel-managed integration injects `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct); its "Auth" option (managed Better Auth) is on by default. Source: `raw.githubusercontent.com/neondatabase/website/main/content/docs/guides/vercel-managed-integration.md`. |
 
+## GitHub Pages edition (checked 2026-12-16)
+
+| Item | Version / fact | Source |
+| --- | --- | --- |
+| Node.js | 26.15.0 "Lithium" is the current LTS; the build was also run on 22.23 | `nodejs.org/dist/index.json` |
+| actions/checkout | v7 (7.0.1) | `git ls-remote --tags https://github.com/actions/checkout` + `action.yml` (node24) |
+| actions/setup-node | v7 (7.2.0) | same method |
+| actions/configure-pages | v6 (6.0.0), output `base_path` | same method |
+| actions/upload-pages-artifact | v5 (5.0.0), input `path` | same method |
+| actions/deploy-pages | v5 (5.0.1), output `page_url` | same method |
+| Next.js static export | `output: "export"`; no Server Actions, route handlers with `Request`, `proxy`, ISR or Cache Components; dynamic routes need `generateStaticParams` | `node_modules/next/dist/docs/app/guides/static-exports.md` |
+| GitHub Pages plans | Free: public repos only; Pro/Team/Enterprise: private repos; private site visibility: Enterprise Cloud only | `github/docs` `content/pages/**` and `data/reusables/gated-features/pages.md` |
+| GitHub REST CORS | allowed request headers: Authorization, Content-Type, If-Match, If-Modified-Since, If-None-Match, If-Unmodified-Since, X-Requested-With | `github/docs` REST "Using CORS and JSONP" |
+| Fine-grained PAT prefill | `/settings/personal-access-tokens/new?name=&description=&contents=write&expires_in=` | `github/docs` "Managing your personal access tokens" |
+
 ## Where to verify when docs sites are blocked
 
 Some sandboxes block nextjs.org, prisma.io, better-auth.com and ui.shadcn.com. These worked instead:

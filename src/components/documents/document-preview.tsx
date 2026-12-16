@@ -1,4 +1,4 @@
-import type { DocumentView, PartyInfo } from "@/server/dto";
+import type { DocumentView, PartyInfo } from "@/data/dto";
 import { DOCUMENT_TYPE_META, VAT_MODE_LABEL } from "@/lib/constants";
 import { formatBizNo, formatDate, formatNumber, numberToKorean } from "@/lib/format";
 import { cn } from "@/lib/utils";

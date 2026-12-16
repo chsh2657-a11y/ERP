@@ -1,5 +1,5 @@
 import { CircleCheck, CircleDashed, CircleX, Clock, Hourglass, OctagonExclamationPoint } from "lucide-react";
-import type { DocumentStatus, DocumentType, ProjectStatus } from "@/generated/prisma/enums";
+import type { DocumentStatus, DocumentType, ProjectStatus } from "@/lib/enums";
 import {
   DOCUMENT_STATUS_LABEL,
   DOCUMENT_TYPE_META,

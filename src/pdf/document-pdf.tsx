@@ -1,21 +1,19 @@
-import "server-only";
-import path from "node:path";
-import { Document, Font, Image as PdfImage, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Font, Image as PdfImage, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
 import { DOCUMENT_TYPE_META, VAT_MODE_LABEL } from "@/lib/constants";
 import { formatBizNo, formatDate, formatNumber, numberToKorean } from "@/lib/format";
-import type { DocumentView, PartyInfo } from "@/server/dto";
+import type { DocumentView, PartyInfo } from "@/data/dto";
 
-// 한글 PDF: Noto Sans KR(서브셋)을 등록합니다. 파일은 assets/fonts 에 있으며
-// next.config.ts 의 outputFileTracingIncludes 로 서버 번들에 포함됩니다.
-const fontDir = path.join(process.cwd(), "assets", "fonts");
+// 한글 PDF: 브라우저 안에서 만듭니다(서버 없음). 폰트는 public/fonts 의 Noto Sans KR 서브셋을
+// 같은 사이트 주소에서 받아 옵니다. 이 파일은 PDF 버튼을 누를 때만 동적으로 불러옵니다.
+const fontDir = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/fonts`;
 let registered = false;
 function ensureFonts() {
   if (registered) return;
   Font.register({
     family: "NotoSansKR",
     fonts: [
-      { src: path.join(fontDir, "NotoSansKR-Regular.ttf"), fontWeight: 400 },
-      { src: path.join(fontDir, "NotoSansKR-Bold.ttf"), fontWeight: 700 },
+      { src: `${fontDir}/NotoSansKR-Regular.ttf`, fontWeight: 400 },
+      { src: `${fontDir}/NotoSansKR-Bold.ttf`, fontWeight: 700 },
     ],
   });
   // 한글 단어가 하이픈으로 쪼개지지 않도록
@@ -292,18 +290,12 @@ export function DocumentPdf({ doc }: { doc: DocumentView }) {
   );
 }
 
-export async function renderDocumentPdf(doc: DocumentView) {
-  ensureFonts();
-  return renderToBuffer(<DocumentPdf doc={doc} />);
+export function pdfFileName(doc: DocumentView) {
+  return `${DOCUMENT_TYPE_META[doc.type].label}_${doc.number}.pdf`;
 }
 
-export function pdfResponse(buffer: Buffer, doc: DocumentView) {
-  const filename = `${DOCUMENT_TYPE_META[doc.type].label}_${doc.number}.pdf`;
-  return new Response(new Uint8Array(buffer), {
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${doc.number}.pdf"; filename*=UTF-8''${encodeURIComponent(filename)}`,
-      "Cache-Control": "private, no-store",
-    },
-  });
+/** 문서 PDF 를 브라우저에서 만들어 Blob 으로 돌려줍니다. */
+export async function renderDocumentPdf(doc: DocumentView): Promise<Blob> {
+  ensureFonts();
+  return pdf(<DocumentPdf doc={doc} />).toBlob();
 }

@@ -14,14 +14,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { SignatureField } from "@/components/signature-pad";
-import type { DocumentType } from "@/generated/prisma/enums";
+import type { DocumentType } from "@/lib/enums";
 import { calcLine, calcTotals } from "@/lib/calc";
 import { DOCUMENT_TYPE_META, DOCUMENT_TYPES, NONE, VAT_MODE_LABEL } from "@/lib/constants";
 import { formatKRW } from "@/lib/format";
 import { documentSchema, type DocumentFormInput, type DocumentFormValues } from "@/lib/validators";
-import { saveDocument } from "@/server/actions/documents";
-import type { DocumentView } from "@/server/dto";
-import type { EditorOptions } from "@/server/queries";
+import { saveDocument } from "@/data/actions";
+import type { DocumentView } from "@/data/dto";
+import type { EditorOptions } from "@/data/queries";
 import { DocumentPreview } from "./document-preview";
 import { CONTRACT_TERMS_TEMPLATE, addDays, isoDay as iso } from "@/lib/document-defaults";
 
@@ -113,8 +113,7 @@ export function DocumentEditor({
             return;
           }
           toast.success(intent === "issue" ? `${meta.label}를 발행했습니다.` : "저장했습니다.");
-          router.push(`/documents/${res.data.id}`);
-          router.refresh();
+          router.push(`/documents/view?id=${res.data.id}`);
         });
       },
       () => toast.error("입력값을 확인해 주세요."),

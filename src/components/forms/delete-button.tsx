@@ -4,7 +4,7 @@ import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ConfirmAction } from "@/components/confirm-action";
 import { Button } from "@/components/ui/button";
-import { deleteClient, deleteExpense, deleteItem, deleteProject } from "@/server/actions/master";
+import { deleteClient, deleteExpense, deleteItem, deleteProject } from "@/data/actions";
 
 const ACTIONS = {
   client: { fn: deleteClient, label: "거래처", note: "연결된 문서와 프로젝트의 거래처 정보는 비워집니다." },

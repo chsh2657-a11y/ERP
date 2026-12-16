@@ -1,6 +1,6 @@
 ---
 name: billdream-erp-builder
-description: Build, extend or fix a Korean freelancer/SMB web ERP in the Bill-Dream (빌드림) style - 견적서·청구서·계약서·세금계산서, 부가세 자동 계산, PDF, 전자서명, 거래처·프로젝트·품목, 수금·미수금, 지출, 부가세 리포트, 대시보드, PWA - on Next.js 16 + Prisma 7 + PostgreSQL + Better Auth + shadcn/ui. Use this skill whenever the user asks for an ERP, 견적/청구/세금계산서 app, 소상공인·프리랜서 업무 웹앱, invoicing or receivables tool, mentions Bill-Dream or DreamERP, or wants a Next.js + Prisma + Better Auth business app built from the latest versions instead of memory - even if they only say 'ERP 웹 만들어줘' or '최신 버전으로'. Also use it to deploy such an app privately (Vercel + Neon, or Docker Compose on the user's own machine) - '배포해줘', '나만 쓸 거야'. It gives a verify-latest-first workflow, the data model, Korean VAT rules, known breaking changes, private single-owner deployment and an end-to-end verification script.
+description: Build, extend or fix a Korean freelancer/SMB web ERP in the Bill-Dream (빌드림) style - 견적서·청구서·계약서·세금계산서, 부가세 자동 계산, PDF, 전자서명, 거래처·프로젝트·품목, 수금·미수금, 지출, 부가세 리포트, 대시보드, PWA - on Next.js 16 + Prisma 7 + PostgreSQL + Better Auth + shadcn/ui. Use this skill whenever the user asks for an ERP, 견적/청구/세금계산서 app, 소상공인·프리랜서 업무 웹앱, invoicing or receivables tool, mentions Bill-Dream or DreamERP, or wants a Next.js + Prisma + Better Auth business app built from the latest versions instead of memory - even if they only say 'ERP 웹 만들어줘' or '최신 버전으로'. Also use it to deploy such an app privately - GitHub Pages with an encrypted ledger synced to a private GitHub repo (no server), Vercel + Neon, or Docker Compose on the user's own machine - '배포해줘', '나만 쓸 거야', '깃허브로 배포'. It gives a verify-latest-first workflow, the data model, Korean VAT rules, known breaking changes, private single-owner deployment and an end-to-end verification script.
 ---
 
 # Bill-Dream style ERP builder
@@ -11,6 +11,16 @@ README of the Bill-Dream org (`raw.githubusercontent.com/Bill-Dream/.github/main
 document types, automatic VAT, live preview, PDF, e-signature, clients/projects, dashboard, PWA, then a
 roadmap of payment status, receivables alerts, duplication and stats. The org's app repo is private, so the
 code is an independent implementation.
+
+There are two editions. Pick one with the user before writing code:
+
+| Edition | Host | Data | Read |
+| --- | --- | --- | --- |
+| Server (default for teams) | Vercel + Neon, Docker | PostgreSQL via Prisma, Better Auth login | steps 2-8 below |
+| GitHub Pages (personal, free) | GitHub Pages, public repo | AES-GCM encrypted in the browser, optional sync to a private GitHub repo | `references/static-edition.md` |
+
+"나만 쓸 거야" + "깃허브로" means the GitHub Pages edition. Reference code: `chsh2657-a11y/erp`, branch
+`chhc` (Pages) and branch `server-edition` (server).
 
 The user who made this skill asked for one thing above all: **do not build from memory**. Framework APIs in
 this stack changed a lot in 2025-2026 (Next 16 proxy and Cache Components, Prisma 7 config and driver
@@ -87,7 +97,12 @@ before committing or pushing.
 
 ### 8. Deploy
 
-Ask whether the app is for the user alone. For personal use, follow `references/deploy.md`: first-sign-up-only
+If the user wants GitHub hosting, build the GitHub Pages edition (`references/static-edition.md`): static
+export, encrypted vault, private-repo sync, Pages workflow, and the E2E script `scripts/e2e-pages.cjs`.
+Tell them plainly that GitHub Free needs a public code repo for Pages and that the URL is reachable by
+anyone, so privacy comes from the passphrase.
+
+Otherwise ask whether the app is for the user alone. For personal use, follow `references/deploy.md`: first-sign-up-only
 private mode, no landing page, `noindex`, a guarded seed, then two paths - Vercel + Neon by dashboard clicks
 (the user never hands over a token) and Docker Compose bound to `127.0.0.1`. Build and run the Docker image
 against an empty database and rerun the E2E script against the container before you call it done.
@@ -106,3 +121,7 @@ against an empty database and rerun the E2E script against the container before 
 - Revenue double-counts when an invoice is converted to a tax invoice unless one of them is excluded.
 - `next build` imports route modules to collect page data, so a Docker build without `DATABASE_URL` fails; pass
   placeholders inline on the build `RUN` only.
+- shadcn `DialogTrigger asChild` on your own button component: the component must spread `...props` onto
+  the `<Button>`, or the dialog never opens (this shipped broken once; test that every dialog opens).
+- GitHub Pages edition: do not send `X-GitHub-Api-Version` from the browser (not in GitHub's CORS allow
+  list), persist writes immediately, and never store the key: `*.github.io` is one shared origin.

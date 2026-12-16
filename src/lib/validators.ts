@@ -130,7 +130,7 @@ export const expenseSchema = z.object({
 });
 
 export const signatureSchema = z.object({
-  token: z.string().min(10),
+  documentId: z.string().min(1),
   signerName: z.string().trim().min(1, "서명자 이름을 입력하세요.").max(50),
   signature: z.string().startsWith("data:image/png;base64,", "서명 이미지가 올바르지 않습니다."),
 });

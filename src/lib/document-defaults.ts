@@ -1,14 +1,16 @@
-import type { DocumentType } from "@/generated/prisma/enums";
+import type { DocumentType } from "@/lib/enums";
 import { NONE } from "@/lib/constants";
 import type { DocumentFormInput } from "@/lib/validators";
 
-// 서버 컴포넌트(새 문서 페이지)와 클라이언트 편집기 양쪽에서 쓰는 기본값
+// 새 문서 페이지와 편집기에서 쓰는 기본값
 
-export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+/** 기기의 현지 날짜 "YYYY-MM-DD" */
+export const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export const addDays = (base: string, days: number) => {
-  const d = base ? new Date(`${base}T00:00:00.000Z`) : new Date();
-  return isoDay(new Date(d.getTime() + days * 86_400_000));
+  const [y, m, d] = (base || isoDay(new Date())).split("-").map(Number);
+  return isoDay(new Date(y, m - 1, d + days));
 };
 
 export const CONTRACT_TERMS_TEMPLATE = `제1조 (목적) 본 계약은 공급자가 수급자에게 제공하는 용역의 범위와 조건을 정함을 목적으로 한다.

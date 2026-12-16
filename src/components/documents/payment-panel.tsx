@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { PaymentMethod } from "@/generated/prisma/enums";
+import type { PaymentMethod } from "@/lib/enums";
 import { PAYMENT_METHOD_LABEL } from "@/lib/constants";
 import { formatDate, formatKRW } from "@/lib/format";
-import { addPayment, deletePayment } from "@/server/actions/master";
+import { addPayment, deletePayment } from "@/data/actions";
+import { todayISO } from "@/data/dto";
 
 export function PaymentPanel({
   documentId,
@@ -30,7 +31,7 @@ export function PaymentPanel({
 }) {
   const [pending, startTransition] = useTransition();
   const [amount, setAmount] = useState(String(outstanding));
-  const [paidAt, setPaidAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paidAt, setPaidAt] = useState(todayISO);
   const [method, setMethod] = useState<PaymentMethod>("TRANSFER");
   const [memo, setMemo] = useState("");
   const ratio = total > 0 ? Math.min(paid / total, 1) : 0;

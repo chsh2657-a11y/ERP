@@ -4,7 +4,7 @@ import type {
   PaymentMethod,
   ProjectStatus,
   VatMode,
-} from "@/generated/prisma/enums";
+} from "@/lib/enums";
 
 export const DOCUMENT_TYPES: DocumentType[] = ["QUOTE", "INVOICE", "CONTRACT", "TAX_INVOICE"];
 

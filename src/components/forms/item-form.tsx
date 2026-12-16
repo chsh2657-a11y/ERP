@@ -8,7 +8,7 @@ import type { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { itemSchema } from "@/lib/validators";
-import { saveItem } from "@/server/actions/master";
+import { saveItem } from "@/data/actions";
 import { Field } from "./entity-dialog";
 
 type In = z.input<typeof itemSchema>;

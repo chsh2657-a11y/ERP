@@ -1,0 +1,65 @@
+# DreamERP → GitHub Pages 배포
+# 저장소 Settings → Pages → Build and deployment → Source 를 "GitHub Actions" 로 한 번 바꿔 두면,
+# chhc 브랜치에 push 할 때마다 자동으로 빌드해 https://<사용자>.github.io/<저장소>/ 에 올립니다.
+# 사이트에는 화면 파일만 올라가고, 장부 데이터는 각자의 브라우저와 비공개 데이터 저장소에만 있습니다.
+# 버전 확인: 2026-12 (Node 26 LTS, checkout v7, setup-node v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5)
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [chhc]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 배포가 겹치면 진행 중인 배포는 끝까지 마치고, 대기 중인 것만 최신으로 바꿉니다.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v6
+
+      - run: npm ci
+
+      - name: Lint & typecheck
+        run: |
+          npm run lint
+          npm run typecheck
+
+      - name: Build static site
+        run: npm run build
+        env:
+          # 저장소 이름 경로(예: /ERP). 사용자 사이트(<user>.github.io 저장소)면 빈 값입니다.
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          NEXT_TELEMETRY_DISABLED: 1
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5

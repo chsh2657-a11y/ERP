@@ -13,7 +13,7 @@ import { splitVat } from "@/lib/calc";
 import { EXPENSE_CATEGORIES, NONE } from "@/lib/constants";
 import { formatKRW } from "@/lib/format";
 import { expenseSchema } from "@/lib/validators";
-import { saveExpense } from "@/server/actions/master";
+import { saveExpense } from "@/data/actions";
 import { Field } from "./entity-dialog";
 
 type In = z.input<typeof expenseSchema>;

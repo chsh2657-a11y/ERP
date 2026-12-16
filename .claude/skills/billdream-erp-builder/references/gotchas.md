@@ -35,3 +35,22 @@
 | Sign-up suddenly returns 500 `DatabaseNotReachable` | the sandbox restarted and local PostgreSQL stopped | `service postgresql start`, then retry. |
 | A second account can sign up in a "personal" app | Better Auth allows open sign-up | `databaseHooks.user.create.before` that throws `APIError("FORBIDDEN")` when a user exists (see `deploy.md`). |
 | Neon on Vercel adds `NEON_AUTH_*` variables and a second auth system | the Marketplace "Auth" option is on by default | Turn it off; this app uses its own Better Auth. |
+| "거래처 등록"/"수정" buttons do nothing, no error | `DialogTrigger asChild` passes `onClick`, `aria-*` and `ref` to a custom `TriggerButton` that did not forward props | Spread `...props` onto the inner `<Button>` (type it as `React.ComponentProps<typeof Button>`). E2E: open every dialog. |
+
+## GitHub Pages edition (static export)
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `next build` with `output: "export"` fails on `[id]` routes, Server Actions or route handlers | not supported in a static export | Query-string routes (`/documents/view?id=`), client data layer in `src/data/*`, no `app/api`. |
+| Export fails on `manifest.ts` / `robots.ts` | metadata routes are dynamic by default | `export const dynamic = "force-static"`. |
+| `useSearchParams()` error in export build | needs a Suspense boundary | `page.tsx` renders `<Suspense><View/></Suspense>`; the hook lives in `content.tsx`. |
+| Assets, fonts or manifest 404 on `user.github.io/repo/` | project sites live under `/repo` | `basePath` from `BASE_PATH` (configure-pages output `base_path`), prefix manual URLs with `NEXT_PUBLIC_BASE_PATH`, `trailingSlash: true`, `public/.nojekyll`. |
+| Every browser call to api.github.com fails, works in Node | `X-GitHub-Api-Version` is not in GitHub's `Access-Control-Allow-Headers` list, so the preflight fails | Send only `Accept`, `Authorization`, `Content-Type`; test that no other `x-` header leaves the page. |
+| PDF button throws a CSP error | react-pdf loads yoga wasm from a `data:` URL | CSP `connect-src 'self' data: https://api.github.com` and `script-src ... 'wasm-unsafe-eval'`. |
+| Data written just before a reload is gone | debounced persistence (300 ms) never ran | Persist on a microtask through one serialized promise chain; one IndexedDB transaction for meta + state. |
+| Second device imports, reloads at once, and is empty | vault written after the UI appeared | Write the vault before switching to "unlocked" on create/import. |
+| Test waits for "동기화됨" and reads stale data | status from before unlock | Set "syncing" on unlock; wait on `data-last-sync` changing, not on the label. |
+| Settings still shows the connect form after connecting | read once from IndexedDB, not reactive | Derive it from the session store (`sync.repo`). |
+| Every Playwright `goto` lands on the lock screen | key is memory-only by design | Test helper unlocks after each full navigation; client-side links keep the session. |
+| `import { Github } from "lucide-react"` fails | brand icons removed from lucide | Use `FolderGit2` or similar. |
+| `X is not defined: useSearchParams` after splitting pages | import left in `page.tsx` | Put hooks and their imports in `content.tsx`; run `npm run typecheck` (it runs `next typegen` first). |

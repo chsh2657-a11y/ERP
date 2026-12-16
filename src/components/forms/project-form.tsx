@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { NONE, PROJECT_STATUS_LABEL } from "@/lib/constants";
 import { projectSchema } from "@/lib/validators";
-import { saveProject } from "@/server/actions/master";
+import { saveProject } from "@/data/actions";
 import { Field } from "./entity-dialog";
 
 type In = z.input<typeof projectSchema>;

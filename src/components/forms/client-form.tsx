@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { clientSchema } from "@/lib/validators";
-import { saveClient } from "@/server/actions/master";
+import { saveClient } from "@/data/actions";
 import { Field } from "./entity-dialog";
 
 type Input = z.input<typeof clientSchema>;

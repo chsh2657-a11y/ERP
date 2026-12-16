@@ -1,4 +1,7 @@
-# Architecture and code patterns
+# Architecture and code patterns (server edition)
+
+This file describes the server edition (Prisma + Better Auth). For the browser-only GitHub Pages edition,
+see `static-edition.md`; it keeps `src/lib/*`, forms and UI and replaces `src/server/*` with `src/data/*`.
 
 ## Layout
 

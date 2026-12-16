@@ -1,3 +1,4 @@
+// DreamERP (server edition) end-to-end smoke test. For the GitHub Pages edition use e2e-pages.cjs.
 // End-to-end smoke test for a DreamERP-style app, run against a production server.
 //
 //   npm run db:seed                     # fresh demo data (the remote-sign step needs an unsigned contract)

@@ -10,13 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { companySchema } from "@/lib/validators";
-import { updateCompany } from "@/server/actions/master";
+import { updateCompany } from "@/data/actions";
 import { Field } from "./entity-dialog";
 
 type In = z.input<typeof companySchema>;
 type Out = z.output<typeof companySchema>;
 
-export function CompanyForm({ defaultValues }: { defaultValues: Record<keyof In, string | null> }) {
+export function CompanyForm({ defaultValues }: { defaultValues: Record<keyof In, string | null | undefined> }) {
   const [pending, startTransition] = useTransition();
   const clean = Object.fromEntries(Object.entries(defaultValues).map(([k, v]) => [k, v ?? ""])) as In;
   const { register, handleSubmit, control, formState } = useForm<In, unknown, Out>({

@@ -1,5 +1,8 @@
 # Deploying a private, single-owner ERP (checked 2026-12-16)
 
+If the user wants GitHub hosting ("깃허브로 배포", "임시 서버 말고"), use the GitHub Pages edition instead:
+`static-edition.md`. Everything below is for the server edition.
+
 Most users of this kind of app run it for themselves. Ask first; if it is personal, make the app private by
 default and give two deploy paths. Never ask the user to paste a token into chat. If a platform token is
 needed and the user declines the credential form, hand them click-through steps instead.

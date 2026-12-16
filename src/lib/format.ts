@@ -22,17 +22,25 @@ export function formatCompactKRW(value: number) {
   return `${sign}${formatNumber(abs)}`;
 }
 
-export function formatDate(value: Date | string | null | undefined, pattern = "yyyy-MM-dd") {
-  if (!value) return "-";
-  const date = typeof value === "string" ? new Date(value) : value;
-  return format(date, pattern, { locale: ko });
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** "YYYY-MM-DD" 는 기기의 현지 날짜로, 그 밖의 문자열은 시각으로 해석합니다. */
+function parseDate(value: Date | string) {
+  if (typeof value !== "string") return value;
+  const m = DATE_ONLY.exec(value);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
 }
 
-/** Date → <input type="date"> 값 (UTC 기준 yyyy-MM-dd) */
+export function formatDate(value: Date | string | null | undefined, pattern = "yyyy-MM-dd") {
+  if (!value) return "-";
+  return format(parseDate(value), pattern, { locale: ko });
+}
+
+/** <input type="date"> 값 (yyyy-MM-dd) */
 export function toDateInput(value: Date | string | null | undefined) {
   if (!value) return "";
-  const date = typeof value === "string" ? new Date(value) : value;
-  return date.toISOString().slice(0, 10);
+  if (typeof value === "string" && DATE_ONLY.test(value.slice(0, 10))) return value.slice(0, 10);
+  return format(parseDate(value), "yyyy-MM-dd");
 }
 
 const DIGITS = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];

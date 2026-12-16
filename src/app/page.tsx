@@ -1,7 +1,11 @@
-import { redirect } from "next/navigation";
+"use client";
 
-// 개인용(비공개) 앱이므로 소개 페이지 없이 바로 대시보드로 보냅니다.
-// 로그인하지 않았다면 src/proxy.ts 가 로그인 화면으로 보냅니다.
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
+// 개인용 앱이므로 소개 페이지 없이 바로 대시보드(잠겨 있으면 잠금 화면)로 보냅니다.
 export default function Home() {
-  redirect("/dashboard");
+  const router = useRouter();
+  useEffect(() => router.replace("/dashboard"), [router]);
+  return null;
 }
