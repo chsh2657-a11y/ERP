@@ -54,3 +54,4 @@
 | Every Playwright `goto` lands on the lock screen | key is memory-only by design | Test helper unlocks after each full navigation; client-side links keep the session. |
 | `import { Github } from "lucide-react"` fails | brand icons removed from lucide | Use `FolderGit2` or similar. |
 | `X is not defined: useSearchParams` after splitting pages | import left in `page.tsx` | Put hooks and their imports in `content.tsx`; run `npm run typecheck` (it runs `next typegen` first). |
+| First workflow run fails at "Configure Pages": `Get Pages site failed ... Not Found` | Pages is not enabled yet (on GitHub Free the repo must be public first) | User: make the repo public → Settings → Pages → Source: GitHub Actions → re-run the workflow. Leave `enablement: false`; the default `GITHUB_TOKEN` cannot turn Pages on. |
