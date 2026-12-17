@@ -8,6 +8,8 @@ import { NotFound } from "@/components/not-found";
 import { DocumentStatusBadge, DocumentTypeBadge, PaymentStateBadge } from "@/components/badges";
 import { DocumentActions } from "@/components/documents/document-actions";
 import { DocumentPreview } from "@/components/documents/document-preview";
+import { EtaxPanel } from "@/components/etax/etax-panel";
+import { useNavHint } from "@/components/app-shell/nav-hint";
 import { PaymentPanel } from "@/components/documents/payment-panel";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,14 +20,9 @@ import { getDocumentDetail } from "@/data/queries";
 
 export default function DocumentDetailView() {
   return (
-    <>
-      <Link href="/documents" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> 문서 목록
-      </Link>
-      <Suspense fallback={<Skeleton className="h-[48rem]" />}>
-        <DocumentDetail />
-      </Suspense>
-    </>
+    <Suspense fallback={<Skeleton className="h-[48rem]" />}>
+      <DocumentDetail />
+    </Suspense>
   );
 }
 
@@ -33,27 +30,33 @@ function DocumentDetail() {
   const id = useSearchParams().get("id") ?? "";
   const db = useDataset();
   const detail = getDocumentDetail(db, id);
+  useNavHint(detail ? DOCUMENT_TYPE_META[detail.meta.type].route : null);
   if (!detail) return <NotFound />;
   const { view, meta } = detail;
   const billable = BILLABLE_TYPES.includes(meta.type);
 
+  const typeMeta = DOCUMENT_TYPE_META[meta.type];
   return (
     <div className="space-y-6">
+      <Link href={typeMeta.route} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> {typeMeta.label} 목록
+      </Link>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <DocumentTypeBadge type={meta.type} />
-            <DocumentStatusBadge status={meta.status} />
+            <DocumentStatusBadge status={meta.status} type={meta.type} />
             {billable ? <PaymentStateBadge state={detail.state} /> : null}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{view.title}</h1>
           <p className="text-sm text-muted-foreground">
-            {meta.number} · 작성 {formatDate(view.issueDate)}
-            {meta.issuedAt ? ` · 발행 ${formatDate(meta.issuedAt, "yyyy-MM-dd HH:mm")}` : ""}
+            {meta.number} · {meta.type === "PURCHASE" ? "구매" : "작성"} {formatDate(view.issueDate)}
+            {meta.issuedAt ? ` · ${meta.type === "PURCHASE" ? "확정" : "발행"} ${formatDate(meta.issuedAt, "yyyy-MM-dd HH:mm")}` : ""}
             {meta.project ? (
               <>
-                {" · "}
-                <Link href={`/projects/view?id=${meta.project.id}`} className="underline-offset-4 hover:underline">
+                {" · 프로젝트 "}
+                <Link href={`/projects/view?id=${meta.project.id}`} className="underline-offset-4 hover:underline" data-testid="doc-project-link">
+                  {meta.project.code ? <span className="num font-medium">{meta.project.code} </span> : null}
                   {meta.project.name}
                 </Link>
               </>
@@ -71,6 +74,7 @@ function DocumentDetail() {
           hasPayments={detail.payments.length > 0}
           needsClientSignature={meta.type === "CONTRACT" && meta.status === "ISSUED" && !view.clientSignature}
           signerName={view.client?.ceoName}
+          etaxLocked={Boolean(meta.etax && meta.etax.state !== "failed")}
         />
       </div>
 
@@ -80,6 +84,15 @@ function DocumentDetail() {
         </div>
 
         <div className="space-y-6">
+          {meta.type === "TAX_INVOICE" ? (
+            <EtaxPanel
+              documentId={meta.id}
+              status={meta.status}
+              etax={meta.etax}
+              enabled={meta.etaxEnabled}
+              clientEmail={meta.clientEmail ?? view.client?.email ?? null}
+            />
+          ) : null}
           {billable ? (
             <Card>
               <CardHeader>
@@ -104,6 +117,26 @@ function DocumentDetail() {
                     canAdd={meta.status === "ISSUED"}
                   />
                 )}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {meta.type === "PURCHASE" ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">매입 집계</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1 text-sm">
+                <p>
+                  {meta.status === "ISSUED"
+                    ? "확정된 구매내역서는 지출·프로젝트 이익·리포트에 매입으로 집계됩니다."
+                    : meta.status === "DRAFT"
+                      ? "‘확정하기’를 누르면 지출·프로젝트 이익·리포트에 매입으로 집계됩니다."
+                      : "취소된 구매내역서는 집계에서 빠집니다."}
+                </p>
+                <p className="text-muted-foreground">
+                  매입 세금계산서: {view.taxInvoiceReceived ? "받음 — 부가세 리포트의 매입세액에 포함" : "받지 않음 — 매입세액 공제 대상에서 제외"}
+                </p>
               </CardContent>
             </Card>
           ) : null}
@@ -149,7 +182,7 @@ function DocumentDetail() {
                       <Link className="text-primary hover:underline" href={`/documents/view?id=${d.id}`}>
                         → {DOCUMENT_TYPE_META[d.type].label} {d.number}
                       </Link>
-                      <DocumentStatusBadge status={d.status} />
+                      <DocumentStatusBadge status={d.status} type={d.type} />
                     </li>
                   ))}
                 </ul>

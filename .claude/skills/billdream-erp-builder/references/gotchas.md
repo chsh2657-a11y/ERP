@@ -55,3 +55,17 @@
 | `import { Github } from "lucide-react"` fails | brand icons removed from lucide | Use `FolderGit2` or similar. |
 | `X is not defined: useSearchParams` after splitting pages | import left in `page.tsx` | Put hooks and their imports in `content.tsx`; run `npm run typecheck` (it runs `next typegen` first). |
 | First workflow run fails at "Configure Pages": `Get Pages site failed ... Not Found` | Pages is not enabled yet (on GitHub Free the repo must be public first) | User: make the repo public → Settings → Pages → Source: GitHub Actions → re-run the workflow. Leave `enablement: false`; the default `GITHUB_TOKEN` cannot turn Pages on. |
+| A delete, then an instant reload or close, brings the record back (3 in 8 runs) | the action resolved before the microtask persist (AES-GCM + IndexedDB) finished | Await `whenSaved()` inside the action wrapper before returning success; navigate only after the action resolves. |
+| Saving 사업자 정보 wipes another company setting (e.g. Popbill config) | `updateCompany` rebuilt `company` from the form fields only | Spread `...draft.company` first, then the parsed form fields. |
+| Purchase document shows my company as the buyer's supplier | PURCHASE reverses the roles | In `toDocumentView`, vendor (client record) = 공급자, own company = 공급받는자; same in the PDF. |
+| Supplier signature image overlaps the 공급자 table on 견적서/청구서 | absolutely positioned "seal" over the table | Put the signature inside the 대표자 row (fixed height, `object-contain`) in both preview and PDF; E2E compares the image box with the row box. |
+
+## Popbill (e-tax invoice) relay
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `checkMgtKeyInUse(CorpNum, KeyType, MgtKey, success, error)` never calls back | popbill npm 1.64.2 registers that overload with the wrong arity | Use `getInfo` and treat error code `-11000005` as "not issued" (the Java and Python SDKs document the same code). |
+| An SDK call silently does nothing | `BaseService.addMethod` picks the overload by `arguments.length` | Call every method with its full parameter list (UserID included, pass `""`); test arity against the SDK source. |
+| Requests fail from Actions with an IP error | Popbill IP restriction on, runner IPs change | `IPRestrictOnOff: false` in the relay config. |
+| Writing the workflow file returns 403/404/422 | token lacks **Workflows: write** | Ask the user to update the token (PAT prefill `workflows=write`) or upload the two files by hand. |
+| `developers.popbill.com` unreachable from the sandbox | network policy | Read the SDK sources instead: npm `popbill` tarball, `linkhub-sdk/popbill.example.*` repos on GitHub, Maven `kr.co.linkhub:popbill-sdk` sources jar. |

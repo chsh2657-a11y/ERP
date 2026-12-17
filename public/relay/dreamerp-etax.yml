@@ -1,0 +1,57 @@
+# DreamERP 전자세금계산서 중계 (팝빌)
+# 이 파일은 DreamERP 앱이 '비공개 데이터 저장소'에 설치합니다. 앱이 dreamerp/relay/outbox/ 에 암호화한 요청을 올리면
+# 실행되어 팝빌 API 로 발행·국세청 전송·메일 재전송·상태 조회를 하고, 결과를 dreamerp/relay/inbox/ 에 올립니다.
+# 필요한 비밀값(Settings → Secrets and variables → Actions): POPBILL_LINK_ID, POPBILL_SECRET_KEY, DREAMERP_RELAY_KEY
+name: DreamERP 전자세금계산서 중계
+
+on:
+  push:
+    paths:
+      - "dreamerp/relay/outbox/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dreamerp-etax
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # 실행이 순서대로 이어지므로(concurrency) 앞 실행이 올린 결과까지 받도록 브랜치 최신 상태를 받습니다.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: 팝빌 SDK 설치
+        run: npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/popbill-sdk" popbill@1.64.2
+
+      - name: 요청 처리
+        env:
+          POPBILL_LINK_ID: ${{ secrets.POPBILL_LINK_ID }}
+          POPBILL_SECRET_KEY: ${{ secrets.POPBILL_SECRET_KEY }}
+          DREAMERP_RELAY_KEY: ${{ secrets.DREAMERP_RELAY_KEY }}
+          POPBILL_SDK_DIR: ${{ runner.temp }}/popbill-sdk
+        run: node dreamerp/relay/popbill-relay.mjs
+
+      - name: 결과 올리기
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A dreamerp/relay
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "DreamERP 전자세금계산서 처리 결과"
+          for i in 1 2 3 4 5; do
+            if git push; then exit 0; fi
+            sleep $((i * 3))
+            git pull --rebase
+          done
+          exit 1

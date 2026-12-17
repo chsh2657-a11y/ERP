@@ -2,10 +2,15 @@
 
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
+import { useNavHintValue } from "./nav-hint";
 import { NavList } from "./nav-list";
+import { QuickSearch } from "./quick-search";
 
 function ActiveNav({ onNavigate }: { onNavigate?: () => void }) {
-  return <NavList pathname={usePathname()} onNavigate={onNavigate} />;
+  const pathname = usePathname();
+  const hint = useNavHintValue();
+  // 문서 화면은 그 문서 유형의 메뉴(견적서·세금계산서 …)를 활성으로 표시합니다.
+  return <NavList pathname={hint && pathname.startsWith("/documents/") ? hint : pathname} onNavigate={onNavigate} />;
 }
 
 /**
@@ -14,8 +19,11 @@ function ActiveNav({ onNavigate }: { onNavigate?: () => void }) {
  */
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <Suspense fallback={<NavList pathname={null} onNavigate={onNavigate} />}>
-      <ActiveNav onNavigate={onNavigate} />
-    </Suspense>
+    <div className="flex flex-col gap-4">
+      <QuickSearch onNavigate={onNavigate} />
+      <Suspense fallback={<NavList pathname={null} onNavigate={onNavigate} />}>
+        <ActiveNav onNavigate={onNavigate} />
+      </Suspense>
+    </div>
   );
 }

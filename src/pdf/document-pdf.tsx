@@ -57,13 +57,26 @@ function Party({ title, party, signature }: { title: string; party: PartyInfo | 
   return (
     <View style={s.col}>
       <Text style={s.label}>{title}</Text>
-      {rows.map(([k, v]) => (
-        <View key={k} style={s.row}>
-          <Text style={s.cellK}>{k}</Text>
-          <Text style={s.cellV}>{v || " "}</Text>
-        </View>
-      ))}
-      {signature ? <PdfImage src={signature} style={{ position: "absolute", right: 6, top: 18, height: 36, width: 90, objectFit: "contain" }} /> : null}
+      {rows.map(([k, v]) =>
+        k === "대표자" && signature ? (
+          // 서명은 '대표자' 칸 안에 넣어 다른 칸을 가리지 않게 합니다.
+          <View key={k} style={s.row}>
+            <Text style={s.cellK}>{k}</Text>
+            <View style={{ ...s.cellV, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 1 }}>
+              <Text>{v || " "}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Text style={{ fontSize: 6.5, color: C.sub, marginRight: 2 }}>(서명)</Text>
+                <PdfImage src={signature} style={{ height: 16, width: 48, objectFit: "contain" }} />
+              </View>
+            </View>
+          </View>
+        ) : (
+          <View key={k} style={s.row}>
+            <Text style={s.cellK}>{k}</Text>
+            <Text style={s.cellV}>{v || " "}</Text>
+          </View>
+        ),
+      )}
     </View>
   );
 }
@@ -155,6 +168,7 @@ const TITLE: Record<DocumentView["type"], string> = {
   INVOICE: "청 구 서",
   CONTRACT: "계 약 서",
   TAX_INVOICE: "세 금 계 산 서",
+  PURCHASE: "구 매 내 역 서",
 };
 
 export function DocumentPdf({ doc }: { doc: DocumentView }) {
@@ -165,9 +179,14 @@ export function DocumentPdf({ doc }: { doc: DocumentView }) {
         <View style={s.header}>
           <Text style={s.title}>{TITLE[doc.type]}</Text>
           <Text style={s.meta}>
-            No. {doc.number} · 작성일 {formatDate(doc.issueDate)}
+            No. {doc.number} · {doc.type === "PURCHASE" ? "구매일" : "작성일"} {formatDate(doc.issueDate)}
             {doc.status === "DRAFT" ? " · 작성중(초안)" : doc.status === "CANCELED" ? " · 취소됨" : ""}
           </Text>
+          {doc.project ? (
+            <Text style={s.meta}>
+              프로젝트 {doc.project.code ?? ""} {doc.project.name}
+            </Text>
+          ) : null}
         </View>
 
         {doc.type === "TAX_INVOICE" ? (
@@ -198,6 +217,20 @@ export function DocumentPdf({ doc }: { doc: DocumentView }) {
         ) : (
           <>
             <View style={{ ...s.row, gap: 14 }}>
+              {doc.type === "PURCHASE" ? (
+                <View style={{ ...s.col, justifyContent: "space-between" }}>
+                  <View>
+                    <Text style={s.label}>구매처</Text>
+                    <Text style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35 }}>{doc.supplier.name}</Text>
+                  </View>
+                  <View>
+                    <Text style={{ fontWeight: 700 }}>건명: {doc.title}</Text>
+                    <Text>공급받는자: {doc.client?.name ?? "-"}</Text>
+                    <Text>매입 세금계산서: {doc.taxInvoiceReceived ? "받음 (매입세액 공제 대상)" : "받지 않음"}</Text>
+                    <Text style={{ color: C.sub }}>아래와 같이 구매하였습니다.</Text>
+                  </View>
+                </View>
+              ) : (
               <View style={{ ...s.col, justifyContent: "space-between" }}>
                 <View>
                   <Text style={s.label}>수신</Text>
@@ -218,7 +251,12 @@ export function DocumentPdf({ doc }: { doc: DocumentView }) {
                   <Text style={{ color: C.sub }}>아래와 같이 {verb}합니다.</Text>
                 </View>
               </View>
-              <Party title="공급자" party={doc.supplier} signature={doc.type === "CONTRACT" ? null : doc.supplierSignature} />
+              )}
+              <Party
+                title={doc.type === "PURCHASE" ? "공급자 (구매처)" : "공급자"}
+                party={doc.supplier}
+                signature={doc.type === "CONTRACT" || doc.type === "PURCHASE" ? null : doc.supplierSignature}
+              />
             </View>
 
             <View style={s.amountBox}>

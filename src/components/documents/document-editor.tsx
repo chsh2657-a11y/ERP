@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { SignatureField } from "@/components/signature-pad";
 import type { DocumentType } from "@/lib/enums";
+import { useNavHint } from "@/components/app-shell/nav-hint";
 import { calcLine, calcTotals } from "@/lib/calc";
 import { DOCUMENT_TYPE_META, DOCUMENT_TYPES, NONE, VAT_MODE_LABEL } from "@/lib/constants";
 import { formatKRW } from "@/lib/format";
@@ -53,6 +54,7 @@ export function DocumentEditor({
   const values = useWatch({ control }) as DocumentFormInput;
 
   const type = (values.type ?? initialValues.type) as DocumentType;
+  useNavHint(DOCUMENT_TYPE_META[type]?.route);
   const meta = DOCUMENT_TYPE_META[type];
   const vatMode = values.vatMode ?? "EXCLUSIVE";
   const lines = (values.lines ?? []).map((l) => ({
@@ -86,8 +88,14 @@ export function DocumentEditor({
     clientSignerName: values.clientSignerName || null,
     clientSignedAt: null,
     receiptType: Boolean(values.receiptType),
-    supplier: options.supplier,
-    client,
+    taxInvoiceReceived: Boolean(values.taxInvoiceReceived),
+    project: (() => {
+      const p = options.projects.find((x) => x.id === values.projectId);
+      return p ? { code: p.code, name: p.name } : null;
+    })(),
+    // 구매내역서는 거래처(구매처)가 공급자, 내 사업장이 공급받는자입니다.
+    supplier: type === "PURCHASE" ? (client ?? { name: "(구매처 미지정)" }) : options.supplier,
+    client: type === "PURCHASE" ? options.supplier : client,
     bank: options.bank,
     lines: (values.lines ?? []).map((l, i) => {
       const r = calcLine(lines[i], vatMode);
@@ -112,7 +120,7 @@ export function DocumentEditor({
             toast.error(res.error);
             return;
           }
-          toast.success(intent === "issue" ? `${meta.label}를 발행했습니다.` : "저장했습니다.");
+          toast.success(intent === "issue" ? (type === "PURCHASE" ? "구매내역서를 확정했습니다." : `${meta.label}를 발행했습니다.`) : "저장했습니다.");
           router.push(`/documents/view?id=${res.data.id}`);
         });
       },
@@ -151,7 +159,7 @@ export function DocumentEditor({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="issueDate">작성일</Label>
+            <Label htmlFor="issueDate">{type === "PURCHASE" ? "구매일" : "작성일"}</Label>
             <Input id="issueDate" type="date" {...register("issueDate")} />
             <FieldError message={formState.errors.issueDate?.message} />
           </div>
@@ -161,14 +169,14 @@ export function DocumentEditor({
             <FieldError message={formState.errors.title?.message} />
           </div>
           <div className="space-y-1.5">
-            <Label>거래처</Label>
+            <Label>{type === "PURCHASE" ? "구매처 (공급자)" : "거래처"}</Label>
             <Controller
               control={control}
               name="clientId"
               render={({ field }) => (
                 <Select value={field.value ?? NONE} onValueChange={field.onChange}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="거래처 선택" />
+                  <SelectTrigger className="w-full" aria-label={type === "PURCHASE" ? "구매처" : "거래처"}>
+                    <SelectValue placeholder={type === "PURCHASE" ? "구매처 선택" : "거래처 선택"} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>선택 안 함</SelectItem>
@@ -189,13 +197,14 @@ export function DocumentEditor({
               name="projectId"
               render={({ field }) => (
                 <Select value={field.value ?? NONE} onValueChange={field.onChange}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="w-full" aria-label="프로젝트">
                     <SelectValue placeholder="프로젝트 선택" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>선택 안 함</SelectItem>
                     {projects.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
+                        {p.code ? `${p.code} · ` : ""}
                         {p.name}
                       </SelectItem>
                     ))}
@@ -248,6 +257,22 @@ export function DocumentEditor({
                     <Switch checked={Boolean(field.value)} onCheckedChange={field.onChange} aria-label="영수 여부" />
                     <span className={field.value ? "font-medium" : "text-muted-foreground"}>영수</span>
                   </div>
+                )}
+              />
+            </div>
+          ) : null}
+
+          {type === "PURCHASE" ? (
+            <div className="flex items-center justify-between rounded-md border px-3 py-2 sm:col-span-2">
+              <div>
+                <p className="text-sm font-medium">매입 세금계산서를 받았나요?</p>
+                <p className="text-xs text-muted-foreground">받았으면 부가세 리포트에서 매입세액 공제로 계산합니다.</p>
+              </div>
+              <Controller
+                control={control}
+                name="taxInvoiceReceived"
+                render={({ field }) => (
+                  <Switch checked={Boolean(field.value)} onCheckedChange={field.onChange} aria-label="매입 세금계산서 수취" />
                 )}
               />
             </div>
@@ -408,7 +433,7 @@ export function DocumentEditor({
                   render={({ field }) => <SignatureField label="수급자" value={field.value} onChange={field.onChange} />}
                 />
                 <Input placeholder="수급자 서명인 이름" aria-label="수급자 서명인 이름" {...register("clientSignerName")} />
-                <p className="text-xs text-muted-foreground">발행 후 ‘공유 링크’로 수급자에게 원격 서명을 요청할 수도 있습니다.</p>
+                <p className="text-xs text-muted-foreground">발행 후 문서 화면의 ‘대면 서명 받기’로도 서명을 받을 수 있습니다.</p>
               </div>
             </div>
           </CardContent>
@@ -439,7 +464,7 @@ export function DocumentEditor({
             </Button>
           ) : null}
           <Button type="button" disabled={pending} onClick={() => submit("issue")}>
-            <FileCheck /> {status === "ISSUED" ? "저장" : "발행하기"}
+            <FileCheck /> {status === "ISSUED" ? "저장" : type === "PURCHASE" ? "확정하기" : "발행하기"}
           </Button>
         </div>
       </div>

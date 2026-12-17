@@ -26,6 +26,7 @@ export function ProjectForm({
   id?: string;
   clients: { id: string; name: string }[];
   defaultValues?: {
+    code?: string | null;
     name: string;
     clientId: string | null;
     status: "IN_PROGRESS" | "COMPLETED" | "ON_HOLD";
@@ -41,6 +42,7 @@ export function ProjectForm({
   const { register, handleSubmit, control, formState } = useForm<In, unknown, Out>({
     resolver: zodResolver(projectSchema),
     defaultValues: {
+      code: defaultValues?.code ?? "",
       name: defaultValues?.name ?? "",
       clientId: defaultValues?.clientId ?? NONE,
       status: defaultValues?.status ?? "IN_PROGRESS",
@@ -63,7 +65,10 @@ export function ProjectForm({
         }),
       )}
     >
-      <Field label="프로젝트명 *" htmlFor="p-name" error={e.name?.message} className="sm:col-span-2">
+      <Field label="프로젝트 번호" htmlFor="p-code" error={e.code?.message}>
+        <Input id="p-code" placeholder="비우면 자동 (예: P-2026-001)" autoComplete="off" className="uppercase placeholder:normal-case" {...register("code")} />
+      </Field>
+      <Field label="프로젝트명 *" htmlFor="p-name" error={e.name?.message}>
         <Input id="p-name" {...register("name")} />
       </Field>
       <Field label="거래처">

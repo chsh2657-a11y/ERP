@@ -1,8 +1,9 @@
-import { CircleCheck, CircleDashed, CircleX, Clock, Hourglass, OctagonExclamationPoint } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleX, Clock, Hourglass, Landmark, LoaderCircle, OctagonExclamationPoint, TriangleAlert } from "lucide-react";
+import type { EtaxState } from "@/data/types";
 import type { DocumentStatus, DocumentType, ProjectStatus } from "@/lib/enums";
 import {
-  DOCUMENT_STATUS_LABEL,
   DOCUMENT_TYPE_META,
+  documentStatusLabel,
   PAYMENT_STATE_LABEL,
   PROJECT_STATUS_LABEL,
   type PaymentState,
@@ -16,13 +17,14 @@ const TYPE_STYLE: Record<DocumentType, string> = {
   INVOICE: "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-900 dark:bg-indigo-950 dark:text-indigo-200",
   CONTRACT: "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-200",
   TAX_INVOICE: "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-900 dark:bg-teal-950 dark:text-teal-200",
+  PURCHASE: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200",
 };
 
 export function DocumentTypeBadge({ type }: { type: DocumentType }) {
   return <span className={cn(base, TYPE_STYLE[type])}>{DOCUMENT_TYPE_META[type].label}</span>;
 }
 
-export function DocumentStatusBadge({ status }: { status: DocumentStatus }) {
+export function DocumentStatusBadge({ status, type }: { status: DocumentStatus; type?: DocumentType }) {
   const Icon = status === "ISSUED" ? CircleCheck : status === "DRAFT" ? CircleDashed : CircleX;
   return (
     <span
@@ -34,7 +36,7 @@ export function DocumentStatusBadge({ status }: { status: DocumentStatus }) {
       )}
     >
       <Icon className="size-3" aria-hidden />
-      {DOCUMENT_STATUS_LABEL[status]}
+      {documentStatusLabel(status, type)}
     </span>
   );
 }
@@ -68,6 +70,34 @@ export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
       )}
     >
       {PROJECT_STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+// 전자세금계산서(국세청) 처리 상태. 팝빌 중계를 거친 결과만 표시합니다.
+export function EtaxBadge({ etax }: { etax?: EtaxState | null }) {
+  if (!etax) return <span className="text-xs text-muted-foreground">미발행</span>;
+  const test = etax.test ? " (시험)" : "";
+  if (etax.state === "queued")
+    return (
+      <span className={cn(base, "border-dashed border-border bg-background text-foreground")}>
+        <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />
+        처리 대기{test}
+      </span>
+    );
+  if (etax.state === "failed")
+    return (
+      <span className={cn(base, "border-border bg-background text-foreground")}>
+        <TriangleAlert className="size-3.5" style={{ color: "var(--status-critical)" }} aria-hidden />
+        실패{test}
+      </span>
+    );
+  const sent = Boolean(etax.ntsConfirmNum);
+  return (
+    <span className={cn(base, "border-border bg-background text-foreground")}>
+      <Landmark className="size-3.5" style={{ color: sent ? "var(--status-good)" : "var(--status-warning)" }} aria-hidden />
+      {sent ? "국세청 전송" : "발행 · 전송 대기"}
+      {test}
     </span>
   );
 }

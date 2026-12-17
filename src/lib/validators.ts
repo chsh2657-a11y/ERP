@@ -61,6 +61,12 @@ export const clientSchema = z.object({
 });
 
 export const projectSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .optional()
+    .refine((v) => !v || /^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/.test(v), "프로젝트 번호는 영문·숫자·-·_ 24자 이내입니다.")
+    .transform((v) => (v ? v.toUpperCase() : undefined)),
   name: z.string().trim().min(1, "프로젝트명을 입력하세요.").max(100),
   clientId: optionalId,
   status: z.enum(["IN_PROGRESS", "COMPLETED", "ON_HOLD"]),
@@ -88,7 +94,7 @@ export const documentLineSchema = z.object({
 });
 
 export const documentSchema = z.object({
-  type: z.enum(["QUOTE", "INVOICE", "CONTRACT", "TAX_INVOICE"]),
+  type: z.enum(["QUOTE", "INVOICE", "CONTRACT", "TAX_INVOICE", "PURCHASE"]),
   title: z.string().trim().min(1, "문서 제목을 입력하세요.").max(200),
   clientId: z.string().optional(),
   projectId: z.string().optional(),
@@ -104,6 +110,7 @@ export const documentSchema = z.object({
   clientSignature: z.string().optional(),
   clientSignerName: z.string().optional(),
   receiptType: z.boolean(),
+  taxInvoiceReceived: z.boolean().optional(),
   lines: z.array(documentLineSchema).min(1, "품목을 1개 이상 입력하세요."),
 });
 

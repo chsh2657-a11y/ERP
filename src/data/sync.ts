@@ -10,6 +10,17 @@ import {
   NotFastForwardError,
   type GitHubTarget,
 } from "./github";
+import {
+  applyRelayResults,
+  inboxPath,
+  isInboxPath,
+  openRelay,
+  outboxPath,
+  pendingRelayRequests,
+  sealRelay,
+  type RelayEnvelope,
+  type RelayResult,
+} from "@/etax/popbill";
 import { mergeDatasets } from "./merge";
 import { assetPath, assetRefs, fromShards, resolveAssets, ROOT, toShards, VAULT_PATH, type ShardContent } from "./shards";
 import { COLLECTIONS, type Dataset } from "./types";
@@ -99,6 +110,8 @@ export async function syncOnce({ db, state, key, params }: SyncInput): Promise<{
   let current = db;
   let s: SyncState = { ...state, known: { ...state.known }, plain: { ...state.plain } };
   let changedLocal = false;
+  /** 문서에 반영한 전자세금계산서 결과 파일 (이번 커밋에서 지웁니다) */
+  const inboxApplied = new Set<string>();
 
   for (let attempt = 0; attempt < 4; attempt++) {
     let head = await getHead(t, s.config.branch);
@@ -149,6 +162,24 @@ export async function syncOnce({ db, state, key, params }: SyncInput): Promise<{
         current = mergeDatasets(current, remote);
         changedLocal = true;
       }
+      // 전자세금계산서 중계(GitHub Actions) 결과를 반영합니다. 중계 키가 없거나 맞지 않으면 그대로 둡니다.
+      const relayKey = current.company.popbill?.relayKey;
+      if (relayKey) {
+        const results: { path: string; result: RelayResult }[] = [];
+        for (const [path, sha] of files) {
+          if (!isInboxPath(path)) continue;
+          try {
+            results.push({ path, result: await openRelay<RelayResult>(relayKey, JSON.parse(await getBlobText(t, sha)) as RelayEnvelope, path) });
+          } catch {
+            // 다른 키로 암호화된 결과: 설정의 중계 키와 GitHub 비밀값 DREAMERP_RELAY_KEY 가 같은지 확인해야 합니다.
+          }
+        }
+        if (results.length) {
+          current = applyRelayResults(current, results.map((r) => r.result)).db;
+          for (const r of results) inboxApplied.add(r.path);
+          changedLocal = true;
+        }
+      }
       // 원격 파일 목록을 기준으로 상태를 갱신합니다.
       const known: Record<string, string> = {};
       for (const [path, sha] of files) known[path] = sha;
@@ -172,6 +203,16 @@ export async function syncOnce({ db, state, key, params }: SyncInput): Promise<{
       writes.push({ path, content: JSON.stringify(await seal(key, text, path)), hash });
     }
     for (const path of Object.keys(s.known)) if (isShard(path) && !shards.has(path)) deletes.push(path);
+    for (const path of inboxApplied) if (s.known[path]) deletes.push(path);
+    // 전자세금계산서 요청: 아직 저장소에 없고 결과도 오지 않은 것만 올립니다(GitHub Actions 가 처리 후 지움).
+    const relayKey = current.company.popbill?.relayKey;
+    if (relayKey) {
+      for (const req of pendingRelayRequests(current)) {
+        const path = outboxPath(req.id);
+        if (s.known[path] || s.known[inboxPath(req.id)]) continue;
+        writes.push({ path, content: JSON.stringify(await sealRelay(relayKey, req, path)) });
+      }
+    }
     for (const [hash, dataUrl] of assets) {
       const path = assetPath(hash);
       if (!s.rekey && s.known[path]) continue;

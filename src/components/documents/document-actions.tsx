@@ -46,6 +46,7 @@ export function DocumentActions({
   hasPayments,
   needsClientSignature,
   signerName,
+  etaxLocked = false,
 }: {
   doc: DocumentView;
   id: string;
@@ -57,12 +58,15 @@ export function DocumentActions({
   hasPayments: boolean;
   needsClientSignature: boolean;
   signerName?: string | null;
+  /** 국세청 발행(팝빌)을 요청했거나 마친 세금계산서: 수정·취소 대신 수정세금계산서를 발행해야 합니다. */
+  etaxLocked?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [pdfBusy, setPdfBusy] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const label = DOCUMENT_TYPE_META[type].label;
+  const isPurchase = type === "PURCHASE";
 
   const copyTo = (target?: DocumentType) =>
     startTransition(async () => {
@@ -110,15 +114,15 @@ export function DocumentActions({
           onClick={() =>
             startTransition(async () => {
               const res = await issueDocument(id);
-              if (res.ok) toast.success(`${label}를 발행했습니다.`);
+              if (res.ok) toast.success(isPurchase ? "구매내역서를 확정했습니다. 매입으로 집계됩니다." : `${label}를 발행했습니다.`);
               else toast.error(res.error);
             })
           }
         >
-          <FileCheck /> 발행하기
+          <FileCheck /> {isPurchase ? "확정하기" : "발행하기"}
         </Button>
       ) : null}
-      {status !== "CANCELED" ? (
+      {status !== "CANCELED" && !etaxLocked ? (
         <Button asChild variant="outline">
           <Link href={`/documents/edit?id=${id}`}>
             <Pencil /> 수정
@@ -147,9 +151,11 @@ export function DocumentActions({
           <DropdownMenuItem onSelect={() => window.print()}>
             <Printer /> 인쇄
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => window.location.assign(mailHref())}>
-            <Mail /> 이메일 쓰기
-          </DropdownMenuItem>
+          {!isPurchase ? (
+            <DropdownMenuItem onSelect={() => window.location.assign(mailHref())}>
+              <Mail /> 이메일 쓰기
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem disabled={pending} onSelect={() => copyTo()}>
             <Copy /> 복제
           </DropdownMenuItem>
@@ -167,7 +173,7 @@ export function DocumentActions({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {status !== "CANCELED" ? (
+      {status !== "CANCELED" && !etaxLocked ? (
         <ConfirmAction
           trigger={
             <Button variant="ghost" className="text-muted-foreground">
@@ -175,7 +181,7 @@ export function DocumentActions({
             </Button>
           }
           title={`${label}를 취소할까요?`}
-          description="취소된 문서는 매출·미수금 집계에서 제외됩니다."
+          description={isPurchase ? "취소된 구매내역서는 매입·지출 집계에서 제외됩니다." : "취소된 문서는 매출·미수금 집계에서 제외됩니다."}
           confirmLabel="문서 취소"
           destructive
           action={() => cancelDocument(id)}
@@ -195,7 +201,7 @@ export function DocumentActions({
           destructive
           action={() => deleteDocument(id)}
           successMessage="문서를 삭제했습니다."
-          onDone={() => router.push("/documents")}
+          onDone={() => router.push(DOCUMENT_TYPE_META[type].route)}
         />
       ) : null}
 

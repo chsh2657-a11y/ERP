@@ -45,6 +45,15 @@ that project's changelog or migration guide first.
 | GitHub REST CORS | allowed request headers: Authorization, Content-Type, If-Match, If-Modified-Since, If-None-Match, If-Unmodified-Since, X-Requested-With | `github/docs` REST "Using CORS and JSONP" |
 | Fine-grained PAT prefill | `/settings/personal-access-tokens/new?name=&description=&contents=write&expires_in=` | `github/docs` "Managing your personal access tokens" |
 
+## Popbill e-tax invoice (checked 2026-12-17)
+
+| Item | Version / fact | Source |
+| --- | --- | --- |
+| npm `popbill` | 1.64.2 (Node SDK; `lib/TaxinvoiceService.js`, `lib/BaseService.js`) | `npm view popbill`, `npm pack popbill@1.64.2` |
+| Java SDK | `kr.co.linkhub:popbill-sdk` 1.71.4: field names of `Taxinvoice`, `TaxinvoiceDetail`, `TaxinvoiceInfo` (`ntsconfirmNum`, `stateCode`, `ntsresult`) | Maven Central sources jar |
+| Examples | `linkhub-sdk/popbill.example.*` (express, django, …) | raw.githubusercontent.com |
+| Rules | 정발행 + 정과금; MgtKey up to 24 chars, unique per corp; up to 99 detail lines; `-11000005` = MgtKey not found; NTS transfer immediately with `sendToNTS`, otherwise Popbill sends at 15:00 on the next business day; buyer receives the issue mail at `invoiceeEmail1` | SDK sources + examples, developers.popbill.com tutorial (not reachable from the sandbox; cite it, do not quote from memory) |
+
 ## Where to verify when docs sites are blocked
 
 Some sandboxes block nextjs.org, prisma.io, better-auth.com and ui.shadcn.com. These worked instead:

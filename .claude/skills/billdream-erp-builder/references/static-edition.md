@@ -58,9 +58,15 @@ actions and queries changes (`@/data/actions`, `@/data/queries`).
 
 - The CryptoKey lives only in memory. A reload shows the lock screen (by design); deep links survive.
 - Persist **immediately** (queueMicrotask), not debounced: a quick reload after a write otherwise loses it.
+- Immediate is still async (AES-GCM + IndexedDB take a few ms). The action wrapper `run()` awaits
+  `whenSaved()` (one microtask, then the persist chain) before it reports success, so the
+  `router.push` after a delete or save happens only once the change is on disk. Without it a delete
+  followed by an instant reload came back 3 times in 8.
 - Serialize writes through one promise chain, and write `meta` + `state` in one IndexedDB transaction.
 - On create/import, write the vault to IndexedDB **before** showing the UI.
 - After unlock, set sync status to "syncing" before the first pull so the UI never shows a stale "synced".
+- After a sync, persist **before** setting the status to idle; tests (and users) reload as soon as it
+  says "동기화됨".
 - Expose sync state on a DOM attribute (`data-sync-kind`, `data-last-sync`) so tests can wait on it.
 - Derive "connected" in settings from the session store, not from a one-off read of IndexedDB.
 - Passphrase change: re-encrypt everything with a new salt and set a `rekey` flag so the next sync
@@ -136,3 +142,73 @@ reload, a second device (iPhone 13) importing, a forced non-fast-forward, two-de
 propagation, passphrase rotation, PDF with the Korean font embedded, no mobile overflow, no CSP errors,
 no requests to other hosts, and no request header outside GitHub's CORS list. A mock is not GitHub: tell
 the user the real sync was not exercised if you could not reach api.github.com with a test repo.
+
+## Documents per type, project numbers, purchases (added 2026-12-17)
+
+Users asked to manage 견적서·청구서·계약서·세금계산서·구매내역서 separately and to find everything by a
+project number.
+
+- One list component, `DocumentListView({ fixedType? })`, and one route per type: `/quotes`,
+  `/invoices`, `/contracts`, `/tax-invoices`, `/purchases` (each `page.tsx` renders it with
+  `fixedType`), plus `/documents` = 전체 문서 with type tabs. `DOCUMENT_TYPE_META[type].route` is the
+  single source for links, back buttons and the redirect after delete.
+- Sidebar groups: 개요 / 문서 (one item per type + 전체 문서) / 영업 (프로젝트, 거래처, 품목) / 재무 /
+  관리. Detail and editor pages live under `/documents/*`, so they publish a "nav hint"
+  (`useNavHint(route)`, a tiny external store) to keep the right type highlighted.
+- Project number `Project.code`, format `P-YYYY-NNN` (`PROJECT_CODE_PATTERN`), assigned by
+  `nextProjectCode` and backfilled for old data in `normalizeDataset` (called from `setDb`, so imports
+  and merges are fixed too). Editable but unique.
+- Finding by project: the list's project select writes `?project=<code>`; the list search box also
+  matches the project code; a quick search box above the nav goes to `/search?q=` (projects, documents
+  incl. 국세청 승인번호, expenses, clients). The project page groups its documents by type with a
+  "새 {type}" button that pre-fills the project.
+- 구매내역서 = **PURCHASE**, what the owner bought (매입), prefix `PUR-`. The vendor is a client record;
+  `toDocumentView` swaps the parties (vendor = 공급자, own company = 공급받는자). Status ISSUED is shown
+  as "확정". Confirmed purchases join the expense/VAT reports (`confirmedPurchases`; deductible VAT only
+  when `taxInvoiceReceived`). No payments, e-mail or e-tax on it.
+
+## E-tax invoice to 국세청 via Popbill, without a server (added 2026-12-17)
+
+국세청 has no direct filing API for individual programs; legal e-tax invoices go through a certified ASP.
+The user chose **팝빌 (Popbill)**. Its keys must never reach the browser, and the Pages edition has no
+server, so the **private data repo's GitHub Actions** is the server:
+
+```text
+app ─ sealed request ─> dreamerp/relay/outbox/<id>.json ─ push ─> .github/workflows/dreamerp-etax.yml
+                                                                  └ node popbill-relay.mjs (popbill SDK)
+app <─ next sync applies + deletes ─ dreamerp/relay/inbox/<id>.json <─ commit by github-actions[bot]
+```
+
+- Relay key: 32 random bytes (base64) in `company.popbill.relayKey` (inside the encrypted ledger). The
+  user copies it into the data repo secret `DREAMERP_RELAY_KEY`, next to `POPBILL_LINK_ID` and
+  `POPBILL_SECRET_KEY`. Envelope `{ v: 1, iv, ct }`, AES-256-GCM, AAD = file path. Requests and results
+  are never plaintext in the repo.
+- Install: the app commits `public/relay/popbill-relay.mjs` and `public/relay/dreamerp-etax.yml` into the
+  data repo with the Git Database API. Writing under `.github/workflows/` needs the token permission
+  **Workflows: write** (PAT prefill `&contents=write&workflows=write`); on 403/404/422 tell the user to
+  update the token or upload the two files by hand.
+- Workflow: trigger `push` on `dreamerp/relay/outbox/**` + `workflow_dispatch`, `permissions:
+  contents: write`, `concurrency: dreamerp-etax`, checkout@v7 (`ref: ${{ github.ref_name }}`),
+  setup-node@v7 (26), `npm install --prefix "$RUNNER_TEMP/popbill-sdk" popbill@<pinned>`, run the
+  script, commit inbox + outbox deletions, `pull --rebase` retry loop on push.
+- Relay script: `createRequire` from the SDK folder, `require("popbill/lib/TaxinvoiceService")`,
+  config `{ LinkID, SecretKey, IsTest, IPRestrictOnOff: false (runner IPs change), UseStaticIP: false,
+  UseLocalTimeYN: true }`. Issue = `getInfo` (code **-11000005** = not issued yet) → `registIssue` →
+  `sendToNTS` (a failure there is a message, not a failed issue) → `getInfo` for 승인번호/state. Also
+  `status`, `email` (`sendEmail`) and `check` (`checkCertValidation`, `getBalance`, `getUnitCost`). The
+  idempotency key is the document number (MgtKey ≤ 24 chars). Logs carry no personal data.
+- App side (`src/etax/popbill.ts`): `buildTaxinvoice` maps from the issue-time snapshots (정발행, 정과금,
+  과세, 영수/청구 from the document, amounts as strings, dates `yyyyMMdd`) and refuses EXEMPT lines, a
+  buyer without a 10-digit 사업자번호, a missing 대표자명 and more than 99 lines. Sync writes outbox files
+  for `pendingRelayRequests(db)` not already in the tree, decrypts inbox files, `applyRelayResults`, and
+  deletes them. Poll every 18 s while a request is pending (otherwise 120 s). A tax invoice with an e-tax
+  request is locked (no edit/cancel; 수정세금계산서 is issued in Popbill/홈택스).
+- UI: settings card (switches 연동 사용 / 테스트 환경 / 발행 즉시 국세청 전송, 팝빌 아이디, the 3 secrets
+  with a link to `https://github.com/<repo>/settings/secrets/actions/new`, relay key show/copy/rotate,
+  중계 설치, 연결 점검) and a panel on the tax invoice (국세청 발행, status check, resend mail, 승인번호,
+  "응답이 없으면 요청 접기" to abandon a stuck request).
+- Verify without Popbill: the E2E runs **the relay script the app installed into the mock repo** in Node
+  against a fake TaxinvoiceService, then checks that every field sent exists in the official Java SDK
+  model (`POPBILL_JAVA_SDK`) and that each call's argument count equals the official Node SDK function's
+  `length` (`POPBILL_NODE_SDK`; the SDK dispatches overloads on `arguments.length`). Tell the user the real
+  Popbill was not called and that they must test in the Popbill test environment first.

@@ -38,6 +38,16 @@ function linked(doc: ErpDocument, docs: Map<string, ErpDocument>) {
   return isLinkedTaxInvoice(doc, doc.sourceId ? docs.get(doc.sourceId) : null);
 }
 
+/** 확정된 구매내역서 (매입으로 집계) */
+function confirmedPurchases(db: Dataset) {
+  return db.documents.filter((d) => d.type === "PURCHASE" && d.status === "ISSUED");
+}
+
+/** 프로젝트 번호·이름 표시용 */
+function projectBrief(p: Dataset["projects"][number] | undefined | null) {
+  return p ? { id: p.id, code: p.code ?? null, name: p.name } : null;
+}
+
 /** 발행된 청구성 문서 + 입금 합계 (미수금 계산의 기본 데이터) */
 function billableWithPaid(db: Dataset, filter: (d: ErpDocument) => boolean = () => true) {
   const docs = index(db.documents);
@@ -101,11 +111,15 @@ export function getDashboard(db: Dataset) {
   }
 
   let expenseThis = 0;
-  for (const e of db.expenses) {
-    if (e.spentAt < start12) continue;
-    const m = byKey.get(monthKey(e.spentAt));
-    if (m) m.expense += e.supplyAmount;
-    if (e.spentAt >= thisMonth) expenseThis += e.supplyAmount;
+  const costs = [
+    ...db.expenses.map((e) => ({ date: e.spentAt, amount: e.supplyAmount })),
+    ...confirmedPurchases(db).map((d) => ({ date: d.issueDate, amount: d.supplyAmount })),
+  ];
+  for (const c of costs) {
+    if (c.date < start12) continue;
+    const m = byKey.get(monthKey(c.date));
+    if (m) m.expense += c.amount;
+    if (c.date >= thisMonth) expenseThis += c.amount;
   }
 
   const open = billable.filter((d) => d.outstanding > 0);
@@ -170,11 +184,12 @@ const PAGE_SIZE = 30;
 
 export function listDocuments(
   db: Dataset,
-  filter: { type?: DocumentType; status?: DocumentStatus; q?: string; clientId?: string; page?: number },
+  filter: { type?: DocumentType; status?: DocumentStatus; q?: string; clientId?: string; projectId?: string; page?: number },
 ) {
   const page = Math.max(1, filter.page ?? 1);
   const docs = index(db.documents);
   const clients = index(db.clients);
+  const projects = index(db.projects);
   const paidMap = paidByDocument(db);
   const q = filter.q?.trim().toLowerCase();
   const all = db.documents
@@ -182,16 +197,21 @@ export function listDocuments(
       if (filter.type && d.type !== filter.type) return false;
       if (filter.status && d.status !== filter.status) return false;
       if (filter.clientId && d.clientId !== filter.clientId) return false;
+      if (filter.projectId && d.projectId !== filter.projectId) return false;
       if (q) {
         const clientName = d.clientId ? (clients.get(d.clientId)?.name ?? "") : "";
-        return [d.title, d.number, clientName].some((v) => v.toLowerCase().includes(q));
+        const project = d.projectId ? projects.get(d.projectId) : undefined;
+        return [d.title, d.number, clientName, project?.code ?? "", project?.name ?? ""].some((v) => v.toLowerCase().includes(q));
       }
       return true;
     })
     .sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.createdAt.localeCompare(a.createdAt));
   const now = new Date();
+  const issued = all.filter((d) => d.status === "ISSUED");
   return {
     total: all.length,
+    issuedCount: issued.length,
+    issuedAmount: issued.reduce((s, d) => s + d.totalAmount, 0),
     page,
     pageCount: Math.max(1, Math.ceil(all.length / PAGE_SIZE)),
     rows: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((d) => {
@@ -205,6 +225,9 @@ export function listDocuments(
         issueDate: d.issueDate,
         totalAmount: d.totalAmount,
         clientName: d.clientId ? (clients.get(d.clientId)?.name ?? null) : null,
+        project: projectBrief(d.projectId ? projects.get(d.projectId) : null),
+        etax: d.etax ?? null,
+        taxInvoiceReceived: d.taxInvoiceReceived ?? false,
         state: paymentState({ ...d, linkedToInvoice: linked(d, docs) }, paid, now),
       };
     }),
@@ -225,7 +248,7 @@ export function getDocumentDetail(db: Dataset, id: string) {
   const linkedToInvoice = linked(doc, docs);
   const brief = (d: ErpDocument) => ({ id: d.id, number: d.number, type: d.type, status: d.status });
   return {
-    view: toDocumentView(doc, db.company, client),
+    view: toDocumentView(doc, db.company, client, project),
     meta: {
       id: doc.id,
       type: doc.type,
@@ -233,7 +256,10 @@ export function getDocumentDetail(db: Dataset, id: string) {
       number: doc.number,
       clientId: doc.clientId ?? null,
       clientEmail: client?.email ?? null,
-      project: project ? { id: project.id, name: project.name } : null,
+      project: projectBrief(project),
+      etax: doc.etax ?? null,
+      etaxEnabled: Boolean(db.company.popbill?.enabled),
+      clientBizNo: client?.bizNo ?? doc.clientSnapshot?.bizNo ?? null,
       source: source ? brief(source) : null,
       derivatives: db.documents.filter((d) => d.sourceId === id).map(brief),
       linkedInvoice: linkedToInvoice && source ? brief(source) : null,
@@ -272,6 +298,7 @@ export function getDocumentForEdit(db: Dataset, id: string) {
       clientSignature: doc.clientSignature ?? "",
       clientSignerName: doc.clientSignerName ?? "",
       receiptType: doc.receiptType,
+      taxInvoiceReceived: doc.taxInvoiceReceived ?? (doc.type === "PURCHASE" ? true : undefined),
       lines: doc.lines.map((l) => ({
         itemId: l.itemId ?? "__none__",
         name: l.name,
@@ -295,7 +322,7 @@ export function getEditorOptions(db: Dataset) {
     clients: [...db.clients].sort(byName).map((cl) => ({ id: cl.id, ...partyFromClient(cl)! })),
     projects: [...db.projects]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map((p) => ({ id: p.id, name: p.name, clientId: p.clientId ?? null, status: p.status })),
+      .map((p) => ({ id: p.id, code: p.code ?? null, name: p.name, clientId: p.clientId ?? null, status: p.status })),
     items: [...db.items]
       .sort(byName)
       .map((i) => ({ id: i.id, name: i.name, spec: i.spec ?? null, unit: i.unit ?? null, unitPrice: i.unitPrice })),
@@ -358,23 +385,31 @@ export function getClientDetail(db: Dataset, id: string) {
 // ───────────────────────────── 프로젝트 ─────────────────────────────
 const PROJECT_ORDER: Record<ProjectStatus, number> = { IN_PROGRESS: 0, COMPLETED: 1, ON_HOLD: 2 };
 
-export function listProjects(db: Dataset, status?: ProjectStatus) {
+export function listProjects(db: Dataset, status?: ProjectStatus, q?: string) {
   const clients = index(db.clients);
+  const needle = q?.trim().toLowerCase();
   const revenue = new Map<string, number>();
   for (const d of billableWithPaid(db, (x) => !!x.projectId)) {
     revenue.set(d.projectId!, (revenue.get(d.projectId!) ?? 0) + d.supplyAmount);
   }
   const cost = new Map<string, number>();
   for (const e of db.expenses) if (e.projectId) cost.set(e.projectId, (cost.get(e.projectId) ?? 0) + e.supplyAmount);
+  for (const d of confirmedPurchases(db)) if (d.projectId) cost.set(d.projectId, (cost.get(d.projectId) ?? 0) + d.supplyAmount);
   const docCount = new Map<string, number>();
   for (const d of db.documents) if (d.projectId) docCount.set(d.projectId, (docCount.get(d.projectId) ?? 0) + 1);
   return db.projects
     .filter((p) => !status || p.status === status)
+    .filter((p) => {
+      if (!needle) return true;
+      const clientName = p.clientId ? (clients.get(p.clientId)?.name ?? "") : "";
+      return [p.code ?? "", p.name, clientName].some((v) => v.toLowerCase().includes(needle));
+    })
     .sort((a, b) => PROJECT_ORDER[a.status] - PROJECT_ORDER[b.status] || b.createdAt.localeCompare(a.createdAt))
     .map((p) => {
       const client = p.clientId ? clients.get(p.clientId) : undefined;
       return {
         id: p.id,
+        code: p.code ?? null,
         name: p.name,
         status: p.status,
         client: client ? { id: client.id, name: client.name } : null,
@@ -396,11 +431,13 @@ export function getProjectDetail(db: Dataset, id: string) {
   const client = project.clientId ? db.clients.find((c) => c.id === project.clientId) : undefined;
   const billable = billableWithPaid(db, (d) => d.projectId === id);
   const expenses = db.expenses.filter((e) => e.projectId === id).sort((a, b) => b.spentAt.localeCompare(a.spentAt));
+  const purchases = confirmedPurchases(db).filter((d) => d.projectId === id);
   const revenue = billable.reduce((s, d) => s + d.supplyAmount, 0);
-  const expense = expenses.reduce((s, e) => s + e.supplyAmount, 0);
+  const expense = expenses.reduce((s, e) => s + e.supplyAmount, 0) + purchases.reduce((s, d) => s + d.supplyAmount, 0);
   return {
     project: {
       id: project.id,
+      code: project.code ?? null,
       name: project.name,
       status: project.status,
       client: client ? { id: client.id, name: client.name } : null,
@@ -542,13 +579,16 @@ export function listExpenses(db: Dataset, month?: string) {
         totalAmount: e.totalAmount,
         hasTaxInvoice: e.hasTaxInvoice,
         memo: e.memo ?? null,
-        project: project ? { id: project.id, name: project.name } : null,
+        project: projectBrief(project),
         vendor: vendor ? { id: vendor.id, name: vendor.name } : null,
       };
     });
   const byCategory = new Map<string, number>();
   for (const r of rows) byCategory.set(r.category, (byCategory.get(r.category) ?? 0) + r.totalAmount);
+  const purchases = confirmedPurchases(db).filter((d) => !valid || d.issueDate.startsWith(valid));
   return {
+    purchaseCount: purchases.length,
+    purchaseTotal: purchases.reduce((s, d) => s + d.totalAmount, 0),
     rows,
     total: rows.reduce((s, r) => s + r.totalAmount, 0),
     deductibleVat: rows.filter((r) => r.hasTaxInvoice).reduce((s, r) => s + r.vatAmount, 0),
@@ -581,6 +621,12 @@ export function getYearReport(db: Dataset, year: number) {
     const m = months[monthOf(e.spentAt)];
     m.purchaseSupply += e.supplyAmount;
     if (e.hasTaxInvoice) m.purchaseVat += e.vatAmount;
+  }
+  for (const d of confirmedPurchases(db)) {
+    if (!d.issueDate.startsWith(prefix)) continue;
+    const m = months[monthOf(d.issueDate)];
+    m.purchaseSupply += d.supplyAmount;
+    if (d.taxInvoiceReceived) m.purchaseVat += d.vatAmount;
   }
   for (const p of db.payments) if (p.paidAt.startsWith(prefix)) months[monthOf(p.paidAt)].collected += p.amount;
   for (const m of months) m.profit = m.salesSupply - m.purchaseSupply;
@@ -647,5 +693,71 @@ export function clientOptions(db: Dataset) {
 export function projectOptions(db: Dataset) {
   return [...db.projects]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map((p) => ({ id: p.id, name: p.name }));
+    .map((p) => ({ id: p.id, code: p.code ?? null, name: p.name }));
+}
+
+/** 프로젝트 번호로 프로젝트 찾기 (대소문자 무시) */
+export function findProjectByCode(db: Dataset, code?: string | null) {
+  if (!code) return null;
+  const c = code.trim().toUpperCase();
+  return db.projects.find((p) => p.code?.toUpperCase() === c) ?? null;
+}
+
+// ───────────────────────────── 통합 검색 ─────────────────────────────
+/** 프로젝트 번호·문서 번호·건명·거래처로 프로젝트, 문서, 지출, 거래처를 한 번에 찾습니다. */
+export function searchAll(db: Dataset, q: string) {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return { projects: [], documents: [], expenses: [], clients: [] };
+  const has = (...values: (string | null | undefined)[]) => values.some((v) => v?.toLowerCase().includes(needle));
+  const clients = index(db.clients);
+  const projects = index(db.projects);
+  const matchedProjects = db.projects.filter((p) => has(p.code, p.name, p.clientId ? clients.get(p.clientId)?.name : null));
+  const matchedIds = new Set(matchedProjects.map((p) => p.id));
+  return {
+    projects: matchedProjects
+      .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""))
+      .map((p) => ({
+        id: p.id,
+        code: p.code ?? null,
+        name: p.name,
+        status: p.status,
+        clientName: p.clientId ? (clients.get(p.clientId)?.name ?? null) : null,
+        documentCount: db.documents.filter((d) => d.projectId === p.id).length,
+      })),
+    documents: db.documents
+      .filter(
+        (d) =>
+          (d.projectId && matchedIds.has(d.projectId)) ||
+          has(d.number, d.title, d.clientId ? clients.get(d.clientId)?.name : null, d.etax?.ntsConfirmNum),
+      )
+      .sort((a, b) => b.issueDate.localeCompare(a.issueDate))
+      .slice(0, 100)
+      .map((d) => ({
+        id: d.id,
+        type: d.type,
+        number: d.number,
+        title: d.title,
+        status: d.status,
+        issueDate: d.issueDate,
+        totalAmount: d.totalAmount,
+        clientName: d.clientId ? (clients.get(d.clientId)?.name ?? null) : null,
+        project: projectBrief(d.projectId ? projects.get(d.projectId) : null),
+      })),
+    expenses: db.expenses
+      .filter((e) => (e.projectId && matchedIds.has(e.projectId)) || has(e.description, e.category, e.memo))
+      .sort((a, b) => b.spentAt.localeCompare(a.spentAt))
+      .slice(0, 50)
+      .map((e) => ({
+        id: e.id,
+        description: e.description,
+        category: e.category,
+        spentAt: e.spentAt,
+        totalAmount: e.totalAmount,
+        project: projectBrief(e.projectId ? projects.get(e.projectId) : null),
+      })),
+    clients: db.clients
+      .filter((c) => has(c.name, c.bizNo, c.contactName, c.email))
+      .slice(0, 30)
+      .map((c) => ({ id: c.id, name: c.name, bizNo: c.bizNo ?? null })),
+  };
 }

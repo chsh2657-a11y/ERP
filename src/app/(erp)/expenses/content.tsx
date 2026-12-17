@@ -67,6 +67,16 @@ function ExpensesContent() {
             <strong className="num text-foreground">{formatKRW(data.deductibleVat)}</strong>
           </p>
         </div>
+        {data.purchaseCount ? (
+          <p className="rounded-md border bg-card px-3 py-2 text-sm" data-testid="expense-purchases">
+            이 달에 확정된 구매내역서 <strong className="num">{data.purchaseCount}건</strong> ·{" "}
+            <strong className="num">{formatKRW(data.purchaseTotal)}</strong>
+            <span className="text-muted-foreground"> — 프로젝트 이익과 부가세 리포트에 함께 집계됩니다. </span>
+            <Link href="/purchases" className="text-primary hover:underline">
+              구매내역서 보기
+            </Link>
+          </p>
+        ) : null}
         {data.byCategory.length ? (
           <div className="flex flex-wrap gap-2 text-xs">
             {data.byCategory.map((c) => (

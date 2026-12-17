@@ -96,6 +96,7 @@ export function makeDemoData(now = new Date()): Dataset {
     const start = new Date(today.getFullYear(), today.getMonth() - p.monthsAgo, 3);
     return {
       id: id("p"),
+      code: null,
       clientId: clients[p.client].id,
       name: p.name,
       status: p.status,
@@ -107,6 +108,15 @@ export function makeDemoData(now = new Date()): Dataset {
       updatedAt: stamp(start),
     };
   });
+
+  // 프로젝트 번호: 시작한 해 안에서 시작 순서대로 P-YYYY-001, 002 …
+  const projectSeq = new Map<string, number>();
+  for (const p of [...projects].sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))) {
+    const year = (p.startDate ?? isoDay(today)).slice(0, 4);
+    const n = (projectSeq.get(year) ?? 0) + 1;
+    projectSeq.set(year, n);
+    p.code = `P-${year}-${String(n).padStart(3, "0")}`;
+  }
 
   const documents: ErpDocument[] = [];
   const payments: Payment[] = [];
@@ -323,6 +333,85 @@ export function makeDemoData(now = new Date()): Dataset {
     if (rand() < 0.25) expense({ category: "장비·비품", description: "모니터·주변기기", spentAt: at(between(3, 27)), total: between(150_000, 900_000), hasTaxInvoice: true });
     if (rand() < 0.3) expense({ category: "광고·마케팅", description: "포트폴리오 광고 집행", spentAt: at(between(3, 27)), total: between(110_000, 550_000), hasTaxInvoice: true });
   }
+
+  // 구매내역서(매입): 프로젝트에 들어간 자재·외주를 품목별로 기록합니다. 거래처 자리는 구매처입니다.
+  const purchase = (p: {
+    title: string;
+    projectId: string;
+    issueDate: Date;
+    lines: { name: string; spec?: string; qty: number; unitPrice: number }[];
+    status?: DocumentStatus;
+    taxInvoiceReceived?: boolean;
+  }) => {
+    const status = p.status ?? "ISSUED";
+    const lines = p.lines.map((l) => {
+      const a = calcLine({ quantity: l.qty, unitPrice: l.unitPrice }, "EXCLUSIVE");
+      return { itemId: null, name: l.name, spec: l.spec ?? null, quantity: l.qty, unitPrice: l.unitPrice, supplyAmount: a.supplyAmount, vatAmount: a.vatAmount, note: null };
+    });
+    const supply = lines.reduce((s, l) => s + l.supplyAmount, 0);
+    const vat = lines.reduce((s, l) => s + l.vatAmount, 0);
+    const at = stamp(p.issueDate);
+    documents.push({
+      id: id("d"),
+      type: "PURCHASE",
+      number: nextNumber("PURCHASE", p.issueDate),
+      title: p.title,
+      status,
+      clientId: vendor.id,
+      projectId: p.projectId,
+      issueDate: isoDay(p.issueDate),
+      dueDate: null,
+      validUntil: null,
+      vatMode: "EXCLUSIVE",
+      supplyAmount: supply,
+      vatAmount: vat,
+      totalAmount: supply + vat,
+      notes: null,
+      contractStart: null,
+      contractEnd: null,
+      terms: null,
+      supplierSignature: null,
+      clientSignature: null,
+      clientSignerName: null,
+      clientSignedAt: null,
+      receiptType: false,
+      taxInvoiceReceived: p.taxInvoiceReceived ?? true,
+      supplierSnapshot: status === "ISSUED" ? supplierSnapshot(company) : null,
+      clientSnapshot: status === "ISSUED" ? partyFromClient(vendor) : null,
+      sourceId: null,
+      issuedAt: status === "ISSUED" ? at : null,
+      lines,
+      createdAt: at,
+      updatedAt: at,
+    });
+  };
+  const hanbit = projects[0];
+  const skylab = projects[2];
+  purchase({
+    title: "한빛커머스 리뉴얼 — 외주 퍼블리싱",
+    projectId: hanbit.id,
+    issueDate: addDays(today, -40),
+    lines: [
+      { name: "반응형 퍼블리싱", spec: "외주", qty: 8, unitPrice: 250_000 },
+      { name: "크로스브라우징 점검", qty: 1, unitPrice: 300_000 },
+    ],
+  });
+  purchase({
+    title: "스카이랩 학습 플랫폼 — 서버 장비",
+    projectId: skylab.id,
+    issueDate: addDays(today, -12),
+    lines: [
+      { name: "테스트용 태블릿", spec: "10인치", qty: 2, unitPrice: 390_000 },
+      { name: "스톡 이미지 라이선스", qty: 1, unitPrice: 180_000 },
+    ],
+  });
+  purchase({
+    title: "스카이랩 학습 플랫폼 — 영상 촬영 외주(작성 중)",
+    projectId: skylab.id,
+    issueDate: today,
+    lines: [{ name: "강의 영상 촬영", spec: "1일", qty: 1, unitPrice: 900_000 }],
+    status: "DRAFT",
+  });
 
   return {
     format: 1,

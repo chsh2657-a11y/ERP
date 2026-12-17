@@ -53,6 +53,14 @@ export interface DocumentView {
   clientSignerName?: string | null;
   clientSignedAt?: string | null;
   receiptType: boolean;
+  /** 구매내역서: 매입 세금계산서 수취 여부 */
+  taxInvoiceReceived?: boolean;
+  /** 프로젝트 번호·이름 */
+  project?: { code: string | null; name: string } | null;
+  /**
+   * 공급자 / 공급받는자.
+   * 구매내역서는 거래처(매입처)가 공급자이고 내 사업장이 공급받는자입니다.
+   */
   supplier: PartyInfo;
   client: PartyInfo | null;
   bank: BankInfo;
@@ -96,8 +104,15 @@ export function supplierSnapshot(company: Company): PartySnapshot {
   };
 }
 
-export function toDocumentView(doc: ErpDocument, company: Company, client: Client | null | undefined): DocumentView {
+export function toDocumentView(
+  doc: ErpDocument,
+  company: Company,
+  client: Client | null | undefined,
+  project?: { code?: string | null; name: string } | null,
+): DocumentView {
   const supplier = doc.supplierSnapshot ?? supplierSnapshot(company);
+  const counterpart = doc.clientSnapshot ? partyFromClient(doc.clientSnapshot) : partyFromClient(client);
+  const purchase = doc.type === "PURCHASE";
   return {
     id: doc.id,
     type: doc.type,
@@ -120,8 +135,10 @@ export function toDocumentView(doc: ErpDocument, company: Company, client: Clien
     clientSignerName: doc.clientSignerName,
     clientSignedAt: doc.clientSignedAt,
     receiptType: doc.receiptType,
-    supplier: partyFromCompany(supplier),
-    client: doc.clientSnapshot ? partyFromClient(doc.clientSnapshot) : partyFromClient(client),
+    taxInvoiceReceived: doc.taxInvoiceReceived ?? false,
+    project: project ? { code: project.code ?? null, name: project.name } : null,
+    supplier: purchase ? (counterpart ?? { name: "(구매처 미지정)" }) : partyFromCompany(supplier),
+    client: purchase ? partyFromCompany(supplier) : counterpart,
     bank: { bankName: supplier.bankName, bankAccount: supplier.bankAccount, bankHolder: supplier.bankHolder },
     lines: doc.lines.map((l) => ({
       name: l.name,

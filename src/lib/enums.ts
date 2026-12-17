@@ -4,6 +4,8 @@ export const DocumentType = {
   INVOICE: "INVOICE",
   CONTRACT: "CONTRACT",
   TAX_INVOICE: "TAX_INVOICE",
+  /** 구매내역서: 매입처에서 산 자재·외주 내역 (매입) */
+  PURCHASE: "PURCHASE",
 } as const;
 export type DocumentType = (typeof DocumentType)[keyof typeof DocumentType];
 

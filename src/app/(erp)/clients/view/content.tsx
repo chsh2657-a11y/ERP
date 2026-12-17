@@ -123,7 +123,7 @@ function ClientDetail() {
                     <span className="flex items-center gap-2 text-sm">
                       <span className="text-muted-foreground">{formatDate(d.issueDate)}</span>
                       <span className="num">{formatKRW(d.totalAmount)}</span>
-                      <DocumentStatusBadge status={d.status} />
+                      <DocumentStatusBadge status={d.status} type={d.type} />
                       <PaymentStateBadge state={d.state} />
                     </span>
                   </li>

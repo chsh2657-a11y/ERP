@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
+import { PopbillSettings } from "@/components/etax/popbill-settings";
 import { CompanyForm } from "@/components/forms/company-form";
 import { PageHeader } from "@/components/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,7 +11,7 @@ import { useDataset, useSession } from "@/data/session";
 export default function SettingsView() {
   return (
     <>
-      <PageHeader title="설정" description="사업자 정보, 입금 계좌, 기본 서명과 동기화·잠금·백업을 관리합니다." />
+      <PageHeader title="설정" description="사업자 정보, 입금 계좌, 기본 서명과 동기화·잠금·백업, 전자세금계산서(팝빌) 연동을 관리합니다." />
       <Suspense fallback={<Skeleton className="h-[40rem]" />}>
         <SettingsContent />
       </Suspense>
@@ -41,6 +42,7 @@ function SettingsContent() {
         }}
       />
       {phase === "unlocked" ? <SecuritySettings /> : null}
+      {phase === "unlocked" ? <PopbillSettings /> : null}
     </div>
   );
 }

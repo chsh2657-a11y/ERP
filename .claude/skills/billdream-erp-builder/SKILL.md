@@ -1,6 +1,6 @@
 ---
 name: billdream-erp-builder
-description: Build, extend or fix a Korean freelancer/SMB web ERP in the Bill-Dream (빌드림) style - 견적서·청구서·계약서·세금계산서, 부가세 자동 계산, PDF, 전자서명, 거래처·프로젝트·품목, 수금·미수금, 지출, 부가세 리포트, 대시보드, PWA - on Next.js 16 + Prisma 7 + PostgreSQL + Better Auth + shadcn/ui. Use this skill whenever the user asks for an ERP, 견적/청구/세금계산서 app, 소상공인·프리랜서 업무 웹앱, invoicing or receivables tool, mentions Bill-Dream or DreamERP, or wants a Next.js + Prisma + Better Auth business app built from the latest versions instead of memory - even if they only say 'ERP 웹 만들어줘' or '최신 버전으로'. Also use it to deploy such an app privately - GitHub Pages with an encrypted ledger synced to a private GitHub repo (no server), Vercel + Neon, or Docker Compose on the user's own machine - '배포해줘', '나만 쓸 거야', '깃허브로 배포'. It gives a verify-latest-first workflow, the data model, Korean VAT rules, known breaking changes, private single-owner deployment and an end-to-end verification script.
+description: Build, extend or fix a Korean freelancer/SMB web ERP in the Bill-Dream (빌드림) style - 견적서·청구서·계약서·세금계산서·구매내역서, 부가세, PDF, 전자서명, 거래처·프로젝트 번호, 수금·미수금, 지출, 리포트, 대시보드, PWA - on Next.js 16 + Prisma 7 + PostgreSQL + Better Auth + shadcn/ui. Use this skill whenever the user asks for an ERP, 견적/청구/세금계산서 app, 소상공인·프리랜서 업무 웹앱, invoicing or receivables tool, mentions Bill-Dream or DreamERP, or wants a Next.js + Prisma + Better Auth business app built from the latest versions instead of memory - even if they only say 'ERP 웹 만들어줘' or '최신 버전으로'. Also use it to deploy such an app privately - GitHub Pages with an encrypted ledger synced to a private GitHub repo (no server), Vercel + Neon, or Docker Compose on the user's own machine - '배포해줘', '나만 쓸 거야', '깃허브로 배포'. Also 국세청 e-tax invoices via 팝빌 with GitHub Actions as the server. It gives a verify-latest-first workflow, the data model, Korean VAT rules, known breaking changes, private single-owner deployment and an end-to-end verification script.
 ---
 
 # Bill-Dream style ERP builder
@@ -125,3 +125,8 @@ against an empty database and rerun the E2E script against the container before 
   the `<Button>`, or the dialog never opens (this shipped broken once; test that every dialog opens).
 - GitHub Pages edition: do not send `X-GitHub-Api-Version` from the browser (not in GitHub's CORS allow
   list), persist writes immediately, and never store the key: `*.github.io` is one shared origin.
+- Actions must resolve only after the change is in IndexedDB (`await whenSaved()` in `run()`), or a delete
+  followed by a quick reload comes back.
+- "국세청 자동 신고" needs an ASP (팝빌). Keys go to GitHub Actions secrets of the private data repo, never to
+  the browser or the chat; see the Popbill section of `references/static-edition.md`. popbill 1.64.2's
+  `checkMgtKeyInUse` overload never calls back: use `getInfo` and code -11000005.

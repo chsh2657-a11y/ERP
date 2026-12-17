@@ -16,6 +16,44 @@ export function nextDocumentNumber(db: Pick<Dataset, "documents">, type: Documen
   return `${prefix}${String(max + 1).padStart(4, "0")}`;
 }
 
+/** 연도별 다음 프로젝트 번호: 예) P-2026-007 */
+export function nextProjectCode(codes: Iterable<string | null | undefined>, year: string | number) {
+  const prefix = `P-${year}-`;
+  let max = 0;
+  for (const code of codes) {
+    if (!code?.startsWith(prefix)) continue;
+    const n = Number(code.slice(prefix.length));
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return `${prefix}${String(max + 1).padStart(3, "0")}`;
+}
+
+/**
+ * 예전 버전에서 만든 프로젝트에 번호를 붙이고, 두 기기에서 같은 번호가 생겼으면 나중 것을 다시 매깁니다.
+ * 같은 데이터면 어느 기기에서든 같은 결과가 나오도록 생성 시각 순서로 처리합니다.
+ */
+export function normalizeDataset(db: Dataset): Dataset {
+  const sorted = [...db.projects].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  // 1) 먼저 만든 프로젝트의 번호를 지킵니다.
+  const taken = new Set<string>();
+  const needs: Dataset["projects"] = [];
+  for (const p of sorted) {
+    const code = p.code?.trim().toUpperCase();
+    if (code && !taken.has(code)) taken.add(code);
+    else needs.push(p);
+  }
+  if (!needs.length) return db;
+  // 2) 번호가 없거나 겹치는 프로젝트에 그 해의 다음 번호를 줍니다.
+  const assigned = new Map<string, string>();
+  for (const p of needs) {
+    const year = (p.startDate || p.createdAt).slice(0, 4);
+    const code = nextProjectCode(taken, year);
+    taken.add(code);
+    assigned.set(p.id, code);
+  }
+  return { ...db, projects: db.projects.map((p) => (assigned.has(p.id) ? { ...p, code: assigned.get(p.id)! } : p)) };
+}
+
 type Stamped = { id: string; updatedAt: string };
 
 function newer<T extends Stamped>(a: T, b: T): T {
@@ -55,7 +93,7 @@ export function mergeDatasets(local: Dataset, remote: Dataset): Dataset {
     (out[name] as Stamped[]) = rows;
   }
   out.documents = fixDuplicateNumbers(out.documents);
-  return out;
+  return normalizeDataset(out);
 }
 
 /** 두 기기에서 동시에 만든 작성중 문서가 같은 번호를 받았으면 나중 것의 번호를 다시 매깁니다. */

@@ -7,7 +7,10 @@
 | QUOTE | 견적서 | `Q-2026-0001` | 유효기간 (validUntil) |
 | INVOICE | 청구서 | `INV-2026-0001` | 결제기한 (dueDate), 입금 안내 (bank account in notes) |
 | CONTRACT | 계약서 | `CT-2026-0001` | 계약기간, 계약 조건 (제1조 …), 공급자/수급자 서명 |
-| TAX_INVOICE | 세금계산서 | `TAX-2026-0001` | 영수/청구 flag, 공급자/공급받는자 grid layout |
+| TAX_INVOICE | 세금계산서 | `TAX-2026-0001` | 영수/청구 flag, 공급자/공급받는자 grid layout, e-tax state (Popbill) |
+| PURCHASE | 구매내역서 (매입) | `PUR-2026-0001` | vendor = 공급자, own company = 공급받는자, 세금계산서 수취 flag; ISSUED is shown as "확정" |
+
+- Project number: `P-YYYY-NNN`, unique, shown on every document, searchable everywhere.
 
 - Status: DRAFT (작성중) → ISSUED (발행) → CANCELED (취소). Only drafts can be deleted, and only if no
   payments exist. Cancelling clears the share token.
@@ -62,6 +65,10 @@ Payable estimate = sales VAT − deductible purchase VAT; a negative value is a 
 
 - Tax invoices made here are internal copies. Legally valid e-tax invoices are issued through 국세청
   홈택스 or an ASP. Say this on the tax invoice preview and PDF.
+- With the Popbill relay the app issues through the ASP: Popbill files it with 국세청 and e-mails the
+  buyer. Per-issue fee, a registered 공동인증서 and Popbill keys are the user's; test in the Popbill test
+  environment first. Once requested, the invoice is locked in the app; corrections are 수정세금계산서 in
+  Popbill or 홈택스. Not supported yet: 면세 계산서, individuals/foreigners as buyers, 수정세금계산서.
 - VAT reports are estimates from data entered in the app; recommend checking with 홈택스 data and a tax
   professional.
 - Demo data must use fictional companies, business numbers (e.g. 000-00-00001), phones and `.example` email

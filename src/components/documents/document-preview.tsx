@@ -11,6 +11,7 @@ const TITLE_SPACED: Record<DocumentView["type"], string> = {
   INVOICE: "청 구 서",
   CONTRACT: "계 약 서",
   TAX_INVOICE: "세 금 계 산 서",
+  PURCHASE: "구 매 내 역 서",
 };
 
 function PartyTable({ title, party, signature }: { title: string; party: PartyInfo | null; signature?: string | null }) {
@@ -22,23 +23,33 @@ function PartyTable({ title, party, signature }: { title: string; party: PartyIn
     ["업태 / 종목", [party?.bizType, party?.bizItem].filter(Boolean).join(" / ")],
     ["연락처", [party?.phone, party?.email].filter(Boolean).join(" · ")],
   ];
+  // 서명은 표 위에 겹쳐 놓지 않고 '대표자' 칸 안에 넣습니다 ("홍길동 (서명)" 형식).
   return (
-    <div className="relative">
+    <div>
       <p className="mb-1 text-[11px] font-semibold tracking-wide text-neutral-500">{title}</p>
       <table className="w-full border-collapse text-[11px]">
         <tbody>
           {rows.map(([k, v]) => (
             <tr key={k}>
               <th className="w-20 whitespace-nowrap border border-neutral-300 bg-neutral-50 px-2 py-1 text-left font-medium text-neutral-600">{k}</th>
-              <td className="border border-neutral-300 px-2 py-1 text-neutral-900">{v || " "}</td>
+              <td className="border border-neutral-300 px-2 py-1 text-neutral-900">
+                {k === "대표자" && signature ? (
+                  <span className="flex items-center justify-between gap-2">
+                    <span>{v || " "}</span>
+                    <span className="flex shrink-0 items-center gap-1 text-[10px] text-neutral-400">
+                      (서명)
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={signature} alt="공급자 서명" data-testid="supplier-signature" className="h-7 w-20 object-contain mix-blend-multiply" />
+                    </span>
+                  </span>
+                ) : (
+                  v || " "
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
-      {signature ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={signature} alt="서명" className="absolute right-2 top-7 h-12 w-auto opacity-90 mix-blend-multiply" />
-      ) : null}
     </div>
   );
 }
@@ -164,9 +175,14 @@ export function DocumentPreview({ doc, className }: { doc: DocumentView; classNa
       <header className="mb-6 flex flex-col items-center gap-1 border-b-2 border-neutral-900 pb-4">
         <h2 className="text-2xl font-bold tracking-[0.3em] text-neutral-900">{TITLE_SPACED[doc.type]}</h2>
         <p className="text-[11px] text-neutral-500">
-          No. {doc.number} · 작성일 {formatDate(doc.issueDate)}
+          No. {doc.number} · {doc.type === "PURCHASE" ? "구매일" : "작성일"} {formatDate(doc.issueDate)}
           {doc.status === "DRAFT" ? " · 작성중" : doc.status === "CANCELED" ? " · 취소됨" : ""}
         </p>
+        {doc.project ? (
+          <p className="text-[11px] text-neutral-500" data-testid="preview-project">
+            프로젝트 {doc.project.code ? <span className="font-medium text-neutral-700">{doc.project.code}</span> : null} {doc.project.name}
+          </p>
+        ) : null}
       </header>
 
       {doc.type === "TAX_INVOICE" ? (
@@ -174,6 +190,20 @@ export function DocumentPreview({ doc, className }: { doc: DocumentView; classNa
       ) : (
         <>
           <div className="grid gap-5 md:grid-cols-2">
+            {doc.type === "PURCHASE" ? (
+              <div className="flex flex-col justify-between gap-4">
+                <div>
+                  <p className="text-[11px] font-semibold tracking-wide text-neutral-500">구매처</p>
+                  <p className="mt-1 text-lg font-semibold">{doc.supplier.name}</p>
+                </div>
+                <div className="space-y-1 text-[12px]">
+                  <p className="font-medium">건명: {doc.title}</p>
+                  <p>공급받는자: {doc.client?.name ?? "-"}</p>
+                  <p>매입 세금계산서: {doc.taxInvoiceReceived ? "받음 (매입세액 공제 대상)" : "받지 않음"}</p>
+                  <p className="text-neutral-500">아래와 같이 구매하였습니다.</p>
+                </div>
+              </div>
+            ) : (
             <div className="flex flex-col justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold tracking-wide text-neutral-500">수신</p>
@@ -198,10 +228,11 @@ export function DocumentPreview({ doc, className }: { doc: DocumentView; classNa
                 <p className="text-neutral-500">아래와 같이 {doc.type === "QUOTE" ? "견적" : doc.type === "INVOICE" ? "청구" : "계약"}합니다.</p>
               </div>
             </div>
+            )}
             <PartyTable
-              title="공급자"
+              title={doc.type === "PURCHASE" ? "공급자 (구매처)" : "공급자"}
               party={doc.supplier}
-              signature={doc.type === "CONTRACT" ? null : doc.supplierSignature}
+              signature={doc.type === "CONTRACT" || doc.type === "PURCHASE" ? null : doc.supplierSignature}
             />
           </div>
 

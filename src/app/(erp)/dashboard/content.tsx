@@ -176,7 +176,7 @@ function DashboardContent() {
                         <td className="hidden py-2.5 pr-3 text-muted-foreground sm:table-cell">{formatDate(d.issueDate)}</td>
                         <td className="num py-2.5 text-right whitespace-nowrap sm:pr-3">{formatKRW(d.totalAmount)}</td>
                         <td className="hidden py-2.5 text-right sm:table-cell">
-                          <DocumentStatusBadge status={d.status} />
+                          <DocumentStatusBadge status={d.status} type={d.type} />
                         </td>
                       </tr>
                     ))}

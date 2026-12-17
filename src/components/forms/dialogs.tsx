@@ -68,6 +68,7 @@ export function ProjectDialogButton({
 }: {
   project?: {
     id: string;
+    code?: string | null;
     name: string;
     clientId: string | null;
     status: "IN_PROGRESS" | "COMPLETED" | "ON_HOLD";

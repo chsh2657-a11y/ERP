@@ -2,9 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 import { createVault, openVault, seal, unseal, WrongPassphraseError, type Sealed, type VaultParams } from "./crypto";
-import { GitHubError } from "./github";
+import { hasPendingRelay, RELAY_SCRIPT_PATH, RELAY_WORKFLOW_PATH } from "@/etax/popbill";
+import { commitFiles, getHead, getRepo, getTree, GitHubError, NotFastForwardError } from "./github";
 import { idb } from "./idb";
-import { mergeDatasets } from "./merge";
+import { mergeDatasets, normalizeDataset } from "./merge";
 import { inspectRemote, RemoteKeyChangedError, syncOnce, type SyncState } from "./sync";
 import { emptyDataset, type Dataset } from "./types";
 
@@ -77,7 +78,8 @@ function syncStatusFromState(kind: SyncStatus["kind"] = "idle", message?: string
 }
 
 function setDb(next: Dataset | null) {
-  db = next;
+  // 예전 버전 데이터에 프로젝트 번호를 붙이는 등 형식을 맞춥니다(바뀐 것이 없으면 그대로).
+  db = next ? normalizeDataset(next) : null;
   version++;
   dataListeners.forEach((l) => l());
 }
@@ -133,6 +135,16 @@ function persistNow() {
     if (session.phase !== "unlocked" || !key || !db) return;
     await idb.set(STATE_KEY, await sealState(key, { dataset: db, sync: syncState }));
   }).catch(() => undefined);
+}
+
+/**
+ * 지금까지의 변경이 이 기기(IndexedDB)에 저장될 때까지 기다립니다.
+ * commit()이 예약한 저장(마이크로태스크)이 줄에 들어간 다음의 끝을 기다리므로,
+ * 이 약속이 끝난 뒤에는 새로 고치거나 창을 닫아도 방금 고친 내용이 남습니다.
+ */
+export async function whenSaved(): Promise<void> {
+  await Promise.resolve();
+  await persistChain;
 }
 
 // 변경은 곧바로(같은 작업 묶음이 끝나자마자) 암호화해 저장합니다. 늦게 저장하면
@@ -194,8 +206,9 @@ export async function syncNow(): Promise<void> {
       setDb(version === startVersion ? result.db : mergeDatasets(db!, result.db));
     }
     if (version !== startVersion) syncAgain = true;
-    setSession({ sync: syncStatusFromState("idle") });
+    // 이 기기에 먼저 저장한 뒤 '동기화됨'으로 표시합니다(곧바로 새로 고쳐도 받은 내용이 남도록).
     await persistNow();
+    setSession({ sync: syncStatusFromState("idle") });
   } catch (e) {
     if (e instanceof RemoteKeyChangedError) {
       pendingRemoteParams = e.params;
@@ -240,7 +253,9 @@ function startWatchers() {
       void lock();
       return;
     }
-    if (document.visibilityState === "visible" && Date.now() - lastSyncAttempt > 120_000) void syncNow();
+    // 전자세금계산서 요청을 기다리는 동안에는 20초마다 결과를 확인합니다.
+    const interval = hasPendingRelay(db) ? 18_000 : 120_000;
+    if (document.visibilityState === "visible" && Date.now() - lastSyncAttempt > interval) void syncNow();
   }, 20_000);
 }
 
@@ -399,6 +414,71 @@ export async function connectGitHub(input: GitHubInput, passphrase: string) {
   });
   setSession({ sync: syncStatusFromState("idle") });
   await syncNow();
+}
+
+export function isSyncConnected() {
+  return Boolean(syncState);
+}
+
+/** 동기화 토큰만 바꿉니다(만료·권한 추가). 같은 저장소에 접근할 수 있는지 먼저 확인합니다. */
+export async function updateGitHubToken(token: string) {
+  if (!syncState) throw new Error("GitHub 동기화가 연결되어 있지 않습니다.");
+  const next = { ...syncState.config, token: token.trim() };
+  if (!next.token) throw new Error("토큰을 입력하세요.");
+  const repo = await getRepo(next);
+  if (!repo.private) throw new Error("데이터 저장소가 공개(Public) 상태입니다. 비공개로 바꾼 뒤 다시 시도하세요.");
+  syncState = { ...syncState, config: next };
+  await persistNow();
+  setSession({ sync: syncStatusFromState("idle") });
+  void syncNow();
+}
+
+/**
+ * 전자세금계산서 중계(워크플로 + 스크립트)를 비공개 데이터 저장소에 커밋합니다.
+ * 워크플로 파일을 쓰려면 토큰에 Contents 와 Workflows 읽기·쓰기 권한이 모두 있어야 합니다.
+ */
+export async function installEtaxRelay() {
+  if (!syncState) throw new Error("먼저 GitHub 동기화(비공개 데이터 저장소)를 연결하세요.");
+  const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  const load = async (name: string) => {
+    const res = await fetch(`${base}/relay/${name}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`중계 파일(${name})을 읽지 못했습니다.`);
+    return res.text();
+  };
+  const [script, workflow] = await Promise.all([load("popbill-relay.mjs"), load("dreamerp-etax.yml")]);
+  const cfg = syncState.config;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const head = await getHead(cfg, cfg.branch);
+    if (!head) {
+      await syncNow();
+      continue;
+    }
+    const { treeSha } = await getTree(cfg, head);
+    try {
+      await commitFiles(
+        cfg,
+        cfg.branch,
+        head,
+        treeSha,
+        [
+          { path: RELAY_SCRIPT_PATH, content: script },
+          { path: RELAY_WORKFLOW_PATH, content: workflow },
+        ],
+        "DreamERP 전자세금계산서 중계 설치",
+      );
+      void syncNow();
+      return;
+    } catch (e) {
+      if (e instanceof NotFastForwardError) continue;
+      if (e instanceof GitHubError && (e.status === 403 || e.status === 404 || e.status === 422)) {
+        throw new Error(
+          "워크플로 파일을 올리지 못했습니다. 토큰에 Contents 와 Workflows 를 모두 'Read and write' 로 준 토큰이 필요합니다. 아래 링크로 토큰을 새로 만들어 ‘토큰 바꾸기’에 넣은 뒤 다시 설치하세요.",
+        );
+      }
+      throw e;
+    }
+  }
+  throw new Error("다른 기기와 동시에 저장하느라 설치하지 못했습니다. 잠시 뒤 다시 시도하세요.");
 }
 
 export async function disconnectGitHub() {

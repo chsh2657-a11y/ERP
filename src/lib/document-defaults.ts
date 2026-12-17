@@ -36,10 +36,11 @@ export function defaultDocumentValues(type: DocumentType, opts: { supplierSignat
     contractStart: type === "CONTRACT" ? today : "",
     contractEnd: type === "CONTRACT" ? addDays(today, 60) : "",
     terms: type === "CONTRACT" ? CONTRACT_TERMS_TEMPLATE : "",
-    supplierSignature: opts.supplierSignature ?? "",
+    supplierSignature: type === "PURCHASE" ? "" : (opts.supplierSignature ?? ""),
     clientSignature: "",
     clientSignerName: "",
     receiptType: false,
+    taxInvoiceReceived: type === "PURCHASE" ? true : undefined,
     lines: [{ itemId: NONE, name: "", spec: "", quantity: 1, unitPrice: 0, note: "" }],
   };
 }
